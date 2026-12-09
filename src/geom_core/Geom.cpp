@@ -2701,7 +2701,12 @@ void Geom::UpdateSymmAttach( int num_main )
         }
     }
 
+    // FEA parts are built on the placed (world) surface, so a symmetric copy must undo the main
+    // copy's whole placement ( symmOriginMat * relTrans ), not just relTrans.  Undoing relTrans
+    // alone leaves symmOriginMat * Ref, which moves the copy whenever the symmetry origin is
+    // not the vehicle origin.
     Matrix4d retrun_relTrans = relTrans;
+    retrun_relTrans.postMult( symmOriginMat.data() );
     retrun_relTrans.affineInverse();
 
     m_FeaTransMatVec.clear();
@@ -2713,7 +2718,7 @@ void Geom::UpdateSymmAttach( int num_main )
         m_TransMatVec[i].postMult( symmOriginMat.data() );
 
         m_FeaTransMatVec[i] = m_TransMatVec[i];
-        m_FeaTransMatVec[i].matMult( retrun_relTrans.data() ); // m_FeaTransMatVec does not include the relTrans matrix
+        m_FeaTransMatVec[i].matMult( retrun_relTrans.data() ); // Main copy's world frame to this copy's: M_i * M_main^-1
     }
 
     m_SymmTransMatVec.clear();
