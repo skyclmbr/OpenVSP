@@ -1156,8 +1156,10 @@ void FeaMeshMgrSingleton::AddStructureFixPoints()
                         {
                             for ( size_t k = 0; k < m_SurfVec.size(); k++ )  // Loop over surface patches again.
                             {
-                                if ( m_SurfVec[k]->GetFeaPartIndex() == fea_struct->GetFeaPartIndex( fixpnt->m_ParentFeaPartID ) &&
-                                     m_SurfVec[k]->GetFeaPartSurfNum() == j )  // Apply same condition as before.
+                                // Any copy of the parent part, not only copy j.  A point on a symmetry plane
+                                // lies on the border that copy j shares with its mirror image, which has a
+                                // different FeaPartSurfNum.  BorderMatch keeps copies that share no border out.
+                                if ( m_SurfVec[k]->GetFeaPartIndex() == fea_struct->GetFeaPartIndex( fixpnt->m_ParentFeaPartID ) )
                                 {
                                     if ( surf_index[0] != k ) // Skip already identified patch.
                                     {
@@ -3036,9 +3038,43 @@ void FeaMeshMgrSingleton::TagFeaNodes()
     for ( size_t j = 0; j < GetMeshPtr()->m_NumFeaFixPoints; j++ )
     {
         FixPoint fxpt = GetMeshPtr()->m_FixPntVec[j];
+        vector < int > copy_ind( fxpt.m_Pnt.size(), -1 );
         for ( size_t k = 0; k < fxpt.m_Pnt.size(); k++ )
         {
             int ind = pnCloud.LookupPntBase( fxpt.m_Pnt[k] );
+            copy_ind[k] = ind;
+
+            // A symmetric copy that lands on the node of an earlier copy (a point on the symmetry plane)
+            // shares that node.  Numbering it again would leave the earlier copy's gridpoint unconnected.
+            int repeat_of = -1;
+            if ( ind >= 0 )
+            {
+                for ( size_t kk = 0; kk < k; kk++ )
+                {
+                    if ( copy_ind[kk] == ind )
+                    {
+                        repeat_of = (int)kk;
+                        break;
+                    }
+                }
+            }
+
+            if ( repeat_of >= 0 )
+            {
+                int shared_index = GetMeshPtr()->m_FixPntVec[ j ].m_NodeIndex[ repeat_of ];
+                GetMeshPtr()->m_FixPntVec[ j ].m_NodeIndex[ k ] = shared_index;
+
+                // Keep each copy's mass, so the structure's total is unchanged; both sit on the shared node.
+                if ( fxpt.m_PtMassFlag )
+                {
+                    FeaPointMass *mass = new FeaPointMass;
+                    mass->Create( GetMeshPtr()->m_FeaNodeVec[ ind ]->m_Pnt, fxpt.m_PtMass );
+                    mass->SetFeaPartIndex( fxpt.m_FeaPartIndex );
+                    mass->m_Corners[ 0 ]->m_Index = shared_index;
+                    GetMeshPtr()->m_FeaElementVec.push_back( mass );
+                }
+                continue;
+            }
 
             if ( ind >= 0 )
             {

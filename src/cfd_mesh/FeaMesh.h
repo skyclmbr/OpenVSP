@@ -40,6 +40,25 @@ public:
     vector < int > m_NodeIndex;          // Index of node in mesh.
 
     vector < vector < long long int > > m_SpiderIndex;
+
+    // True when copy k shares its node with an earlier copy of this fix point (a symmetric copy
+    // that lands on its mirror image, e.g. a point at u = 0 on a part that crosses the symmetry
+    // plane).  Writers skip such a copy so its gridpoint and spider set are written once.
+    bool IsRepeatedCopy( size_t k ) const
+    {
+        if ( k >= m_NodeIndex.size() || m_NodeIndex[k] < 0 )
+        {
+            return false;
+        }
+        for ( size_t i = 0; i < k; i++ )
+        {
+            if ( m_NodeIndex[i] == m_NodeIndex[k] )
+            {
+                return true;
+            }
+        }
+        return false;
+    }
 };
 
 class FeaMesh

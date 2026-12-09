@@ -1138,7 +1138,7 @@ void FeaMesh::WriteNASTRANNodes( FILE* dat_fp, FILE* bdf_fp, FILE* nkey_fp, int 
 
             for ( unsigned int j = 0; j < (int)fxpt.m_Pnt.size(); j++ )
             {
-                if ( fxpt.m_NodeIndex[j] >= 0 )
+                if ( fxpt.m_NodeIndex[ j ] >= 0 && !fxpt.IsRepeatedCopy( j ) )
                 {
                     string fmt = "GRID    ,%8lld,        ," + StringUtil::NasFmt( fxpt.m_Pnt[j][0] ) + "," + StringUtil::NasFmt( fxpt.m_Pnt[j][1] ) + "," + StringUtil::NasFmt( fxpt.m_Pnt[j][2] ) + ",        ,%s\n";
                     fprintf( bdf_fp, fmt.c_str(), fxpt.m_NodeIndex[j] + noffset, fxpt.m_Pnt[j][0], fxpt.m_Pnt[j][1], fxpt.m_Pnt[j][2], "" );
@@ -1163,7 +1163,7 @@ void FeaMesh::WriteNASTRANNodes( FILE* dat_fp, FILE* bdf_fp, FILE* nkey_fp, int 
 
                 for ( unsigned int j = 0; j < (int)fxpt.m_Pnt.size(); j++ )
                 {
-                    if ( fxpt.m_NodeIndex[ j ] >= 0 )
+                    if ( fxpt.m_NodeIndex[ j ] >= 0 && !fxpt.IsRepeatedCopy( j ) )
                     {
                         fprintf( bdf_fp, "\n" );
                         fprintf( bdf_fp, "$ Node %d spider points\n", (int) ( fxpt.m_NodeIndex[ j ] + noffset ) );
@@ -1868,7 +1868,7 @@ void FeaMesh::WriteCalculixNodes( FILE* fp )
 
             for ( unsigned int j = 0; j < (int)fxpt.m_Pnt.size(); j++ )
             {
-                if ( fxpt.m_NodeIndex[j] >= 0 )
+                if ( fxpt.m_NodeIndex[ j ] >= 0 && !fxpt.IsRepeatedCopy( j ) )
                 {
                     fprintf( fp, "%llu,%f,%f,%f\n", fxpt.m_NodeIndex[j] + noffset, fxpt.m_Pnt[j][0], fxpt.m_Pnt[j][1], fxpt.m_Pnt[j][2] );
                 }
@@ -1886,7 +1886,7 @@ void FeaMesh::WriteCalculixNodes( FILE* fp )
             {
                 for ( unsigned int j = 0; j < (int)fxpt.m_Pnt.size(); j++ )
                 {
-                    if ( fxpt.m_NodeIndex[j] >= 0 )
+                    if ( fxpt.m_NodeIndex[ j ] >= 0 && !fxpt.IsRepeatedCopy( j ) )
                     {
                         fprintf( fp, "** Spider points for node: %d\n", (int) ( fxpt.m_NodeIndex[ j ] + noffset ) );
                         fprintf( fp, "*NODE, NSET=N_%d_Spider\n", (int) ( fxpt.m_NodeIndex[ j ] + noffset ) );
