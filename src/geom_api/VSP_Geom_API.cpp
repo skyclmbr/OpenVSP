@@ -7134,6 +7134,13 @@ void SetFeaFixPointParentID( const std::string & fixpt_id, const std::string & p
         return;
     }
 
+    FeaPolyBeam* pbeam = dynamic_cast < FeaPolyBeam* > ( parent );
+    if ( pbeam && pbeam->DependsOnFixPoint( fixpt_id ) )
+    {
+        ErrorMgr.AddError( VSP_INVALID_INPUT_VAL, "SetFeaFixPointParentID::Poly Beam " + part_id + " uses this fixed point, so it cannot be its parent" );
+        return;
+    }
+
     fixpt->m_ParentFeaPartID = part_id;
     fixpt->m_SurfDirty = true;
     ErrorMgr.NoError();
@@ -7398,6 +7405,11 @@ std::string AppendFeaPolyBeamPt( const std::string & pbeam_id, const std::string
     {
         return std::string();
     }
+    if ( pbeam->FixPointMakesCycle( fixpt_id ) )
+    {
+        ErrorMgr.AddError( VSP_INVALID_INPUT_VAL, "AppendFeaPolyBeamPt::Fixed point " + fixpt_id + " lies on this Poly Beam" );
+        return std::string();
+    }
     PolyBeamPoint* pt = pbeam->AppendPoint( fixpt_id, surf_index );
     UpdatePolyBeam( pbeam );
     ErrorMgr.NoError();
@@ -7409,6 +7421,11 @@ std::string InsertFeaPolyBeamPt( const std::string & pbeam_id, int seg_index, co
     FeaPolyBeam* pbeam = FindFeaPolyBeam( pbeam_id, "InsertFeaPolyBeamPt" );
     if ( !pbeam || !CheckFeaFixPoint( fixpt_id, "InsertFeaPolyBeamPt" ) )
     {
+        return std::string();
+    }
+    if ( pbeam->FixPointMakesCycle( fixpt_id ) )
+    {
+        ErrorMgr.AddError( VSP_INVALID_INPUT_VAL, "InsertFeaPolyBeamPt::Fixed point " + fixpt_id + " lies on this Poly Beam" );
         return std::string();
     }
     PolyBeamPoint* pt = pbeam->InsertPoint( seg_index, fixpt_id, surf_index );
@@ -7449,6 +7466,11 @@ void SetFeaPolyBeamPt( const std::string & pbeam_id, int pt_index, const std::st
     if ( !pbeam->GetPoint( pt_index ) )
     {
         ErrorMgr.AddError( VSP_INDEX_OUT_RANGE, "SetFeaPolyBeamPt::Point index out of range " + to_string( pt_index ) );
+        return;
+    }
+    if ( pbeam->FixPointMakesCycle( fixpt_id ) )
+    {
+        ErrorMgr.AddError( VSP_INVALID_INPUT_VAL, "SetFeaPolyBeamPt::Fixed point " + fixpt_id + " lies on this Poly Beam" );
         return;
     }
     pbeam->SetPoint( pt_index, fixpt_id, surf_index );

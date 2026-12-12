@@ -488,6 +488,8 @@ protected:
     vec3d m_WingNorm;
 };
 
+class FeaPolyBeam;
+
 class FeaFixPoint : public FeaPart
 {
 public:
@@ -515,6 +517,14 @@ public:
     // The unit U, W and N directions of the parent surface (copy isurf) at the point's U, W.
     // False when the point has no parent surface (global XYZ, geom origin or CG types).
     bool GetParentSurfFrame( int isurf, vec3d &uvec, vec3d &wvec, vec3d &nvec );
+
+    // The parent part, when it is a poly beam; else nullptr.  A point on a poly beam is placed at
+    // its U along the chain, each segment taking an equal share of U.
+    FeaPolyBeam* GetParentPolyBeam();
+
+    // True when this point's position depends on poly beam pbeam_id: it lies on that beam, or on
+    // a beam whose chain uses a point that does.  Such a point cannot be one of pbeam_id's points.
+    bool DependsOnPolyBeam( const string &pbeam_id, int depth = 0 );
 
     Parm m_PosU;
     Parm m_PosW;
@@ -662,6 +672,21 @@ public:
     // zero vector) or when it is parallel to the segment, which NASTRAN cannot use.
     bool CompSegNormal( int iseg, double t, vec3d &norm );
 
+    // The point at fraction u of the chain, each segment taking an equal share: segment k runs
+    // from u = k/N to (k+1)/N.  Gives the segment, the fraction t along it and its unit direction.
+    bool GetPosAtU( double u, double scale, vec3d &pnt, vec3d &dir, int &iseg, double &t );
+
+    // True when fixed point fixpt_id cannot be added to this chain because it lies on this beam
+    // (directly, or through other beams).
+    bool FixPointMakesCycle( const string &fixpt_id );
+
+    // True when this beam's position depends on fixed point fixpt_id (it is one of the chain's
+    // points, or one of them lies on a beam that does).  Such a beam cannot be that point's parent.
+    bool DependsOnFixPoint( const string &fixpt_id, int depth = 0 );
+
+    // Names of the fixed points that lie on this beam.
+    vector < string > GetFixPointsOnBeam();
+
     // The segment drawn highlighted (the one selected in the editor); -1 for none.  Not saved.
     int m_HighlightSeg;
 
@@ -671,6 +696,11 @@ public:
 protected:
 
     void ResuffixChain();
+
+    // Set by an insert or delete that moves fixed points lying on this beam; shown as a warning
+    // until the next chain edit.  Not saved.
+    void NoteMovedFixPoints();
+    string m_EditNote;
 
     vector < PolyBeamPoint* > m_PointVec;
     vector < PolyBeamSegment* > m_SegmentVec;

@@ -1146,7 +1146,8 @@ void FeaMeshMgrSingleton::AddStructureFixPoints()
                 fxpt.m_NodeIndex.resize( npt, -1 );
                 fxpt.m_SpiderIndex.resize( npt );
 
-                if ( fixpnt->m_FixedPointType() == vsp::FEA_FIX_PT_ON_BODY )
+                // A point on a poly beam is not on a surface; it is a node of the beam.
+                if ( fixpnt->m_FixedPointType() == vsp::FEA_FIX_PT_ON_BODY && !fixpnt->GetParentPolyBeam() )
                 {
                     fxpt.m_FeaParentPartIndex = fea_struct->GetFeaPartIndex( fixpnt->m_ParentFeaPartID );
                     fxpt.m_OnBody = true;
@@ -1960,6 +1961,23 @@ void FeaMeshMgrSingleton::AddStructurePolyBeams()
             continue;
         }
 
+        // Stations of the fixed points that lie on this beam, by segment.
+        vector < vector < double > > tfix( pbeam->NumSegments() );
+        for ( size_t j = 0; j < fea_part_vec.size(); j++ )
+        {
+            FeaFixPoint* fp = dynamic_cast < FeaFixPoint* > ( fea_part_vec[j] );
+            if ( fp && fp->m_FixedPointType() == vsp::FEA_FIX_PT_ON_BODY && fp->GetParentPolyBeam() == pbeam )
+            {
+                vec3d pnt, dir;
+                int ifs;
+                double tf;
+                if ( pbeam->GetPosAtU( fp->m_PosU(), scale, pnt, dir, ifs, tf ) && ifs >= 0 && ifs < (int)tfix.size() )
+                {
+                    tfix[ifs].push_back( tf );
+                }
+            }
+        }
+
         for ( int iseg = 0; iseg < pbeam->NumSegments(); iseg++ )
         {
             PolyBeamSegment* seg = pbeam->GetSegment( iseg );
@@ -1987,6 +2005,10 @@ void FeaMeshMgrSingleton::AddStructurePolyBeams()
             if ( half && p0.y() * p1.y() < 0 )
             {
                 tforce.push_back( p0.y() / ( p0.y() - p1.y() ) );
+            }
+            for ( size_t k = 0; k < tfix[iseg].size(); k++ )
+            {
+                tforce.push_back( tfix[iseg][k] );
             }
             std::sort( tforce.begin(), tforce.end() );
 

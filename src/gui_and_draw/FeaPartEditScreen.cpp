@@ -2257,6 +2257,12 @@ bool FeaPartEditScreen::Update()
                             m_FixPointOtherGeomPicker.Deactivate();
                         }
 
+                        // A point on a poly beam is placed by U alone.
+                        if ( fixpt->GetParentPolyBeam() )
+                        {
+                            m_FixPointWLocSlider.Deactivate();
+                        }
+
                         m_ShellPropertyChoice.Deactivate();
                         m_OrientationChoice.Deactivate();
                         m_CapPropertyChoice.Deactivate();
@@ -4112,10 +4118,27 @@ void FeaPartEditScreen::UpdateFixPointParentChoice()
         vector< FeaStructure* > structVec = StructureMgr.GetAllFeaStructs();
         vector<FeaPart*> feaprt_vec = structVec[StructureMgr.m_CurrStructIndex()]->GetFeaPartVec();
 
+        // The fixed point being edited, if any: a poly beam that uses it cannot be its parent.
+        string curr_fixpt_id;
+        if ( StructureMgr.GetCurrPartIndex() < structVec[StructureMgr.m_CurrStructIndex()]->NumFeaParts() )
+        {
+            FeaPart* curr = structVec[StructureMgr.m_CurrStructIndex()]->GetFeaPart( StructureMgr.GetCurrPartIndex() );
+            if ( curr && curr->GetType() == vsp::FEA_FIX_POINT )
+            {
+                curr_fixpt_id = curr->GetID();
+            }
+        }
+
         for ( size_t i = 0; i < feaprt_vec.size(); i++ )
         {
-            if ( !structVec[StructureMgr.m_CurrStructIndex()]->FeaPartIsFixPoint( i ) &&
-                 !structVec[StructureMgr.m_CurrStructIndex()]->FeaPartIsPolyBeam( i ) )
+            bool cycle = false;
+            if ( structVec[StructureMgr.m_CurrStructIndex()]->FeaPartIsPolyBeam( i ) )
+            {
+                FeaPolyBeam* pb = dynamic_cast < FeaPolyBeam* > ( feaprt_vec[i] );
+                cycle = !pb || pb->DependsOnFixPoint( curr_fixpt_id );
+            }
+
+            if ( !structVec[StructureMgr.m_CurrStructIndex()]->FeaPartIsFixPoint( i ) && !cycle )
             {
                 m_FixPointParentSurfChoice.AddItem( string( feaprt_vec[i]->GetName() ) );
                 m_FixPointParentIDVec.push_back( feaprt_vec[i]->GetID() );
@@ -4674,7 +4697,8 @@ void FeaPartEditScreen::UpdatePolyBeamFixPtChoice( FeaPolyBeam* polybeam )
         vector < FeaPart* > prt_vec = fea_struct->GetFeaPartVec();
         for ( size_t i = 0; i < prt_vec.size(); i++ )
         {
-            if ( fea_struct->FeaPartIsFixPoint( i ) )
+            // A fixed point that lies on this beam cannot be one of its points.
+            if ( fea_struct->FeaPartIsFixPoint( i ) && !polybeam->FixPointMakesCycle( prt_vec[i]->GetID() ) )
             {
                 m_PolyBeamFixPtChoice.AddItem( prt_vec[i]->GetName(), (int)m_PolyBeamFixPtIDVec.size() );
                 m_PolyBeamFixPtIDVec.push_back( prt_vec[i]->GetID() );

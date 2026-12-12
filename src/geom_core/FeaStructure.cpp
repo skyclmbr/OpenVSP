@@ -541,6 +541,16 @@ void FeaStructure::UpdateFeaParts()
             m_FeaPartVec[i]->Update();
         }
     }
+
+    // Fixed points on poly beams again, now that the beams are up to date.
+    for ( unsigned int i = 0; i < m_FeaPartVec.size(); i++ )
+    {
+        FeaFixPoint* fp = dynamic_cast < FeaFixPoint* > ( m_FeaPartVec[i] );
+        if ( fp && fp->GetParentPolyBeam() )
+        {
+            fp->Update();
+        }
+    }
 }
 
 void FeaStructure::UpdateFeaSubSurfs()
@@ -3996,7 +4006,57 @@ vector < vec3d > FeaFixPoint::GetPntVec( const double & scale )
         return pnt_vec;
     }
 
+    FeaPolyBeam* parent_beam = nullptr;
     if ( m_FixedPointType() == vsp::FEA_FIX_PT_ON_BODY ||
+         m_FixedPointType() == vsp::FEA_FIX_PT_DELTA_XYZ ||
+         m_FixedPointType() == vsp::FEA_FIX_PT_DELTA_UVN )
+    {
+        parent_beam = GetParentPolyBeam();
+    }
+
+    if ( parent_beam )
+    {
+        // A point on a poly beam, at its U along the chain.  A chain that leads back to this
+        // point (a cycle) is cut off by the depth guard and gives no point.
+        static thread_local int depth = 0;
+        if ( depth > 32 )
+        {
+            return pnt_vec;
+        }
+        depth++;
+
+        vec3d pnt, dir;
+        int iseg;
+        double t;
+        if ( parent_beam->GetPosAtU( m_PosU(), scale, pnt, dir, iseg, t ) )
+        {
+            if ( m_FixedPointType() == vsp::FEA_FIX_PT_DELTA_XYZ )
+            {
+                pnt = pnt + vec3d( m_DeltaX(), m_DeltaY(), m_DeltaZ() );
+            }
+            else if ( m_FixedPointType() == vsp::FEA_FIX_PT_DELTA_UVN )
+            {
+                // U along the beam, N the segment's orientation vector, V = N x U.
+                vec3d nvec;
+                if ( !parent_beam->CompSegNormal( iseg, t, nvec ) )
+                {
+                    nvec = vec3d( 0, 0, 1 );
+                }
+                nvec = nvec - dir * dot( nvec, dir );
+                if ( nvec.mag() < 1e-9 )
+                {
+                    nvec = vec3d( 1, 0, 0 ) - dir * dir.x();
+                }
+                nvec.normalize();
+                vec3d vvec = cross( nvec, dir );
+                pnt = pnt + m_DeltaU() * dir + m_DeltaV() * vvec + m_DeltaN() * nvec;
+            }
+            pnt_vec.push_back( pnt );
+        }
+
+        depth--;
+    }
+    else if ( m_FixedPointType() == vsp::FEA_FIX_PT_ON_BODY ||
         m_FixedPointType() == vsp::FEA_FIX_PT_DELTA_XYZ ||
         m_FixedPointType() == vsp::FEA_FIX_PT_DELTA_UVN )
     {
@@ -4116,6 +4176,47 @@ bool FeaFixPoint::GetParentSurfFrame( int isurf, vec3d &uvec, vec3d &wvec, vec3d
     wvec.normalize();
     nvec.normalize();
     return true;
+}
+
+FeaPolyBeam* FeaFixPoint::GetParentPolyBeam()
+{
+    return dynamic_cast < FeaPolyBeam* > ( StructureMgr.GetFeaPart( m_ParentFeaPartID ) );
+}
+
+bool FeaFixPoint::DependsOnPolyBeam( const string &pbeam_id, int depth )
+{
+    if ( depth > 32 )
+    {
+        return true; // A cycle already; treat as dependent.
+    }
+
+    if ( m_FixedPointType() != vsp::FEA_FIX_PT_ON_BODY &&
+         m_FixedPointType() != vsp::FEA_FIX_PT_DELTA_XYZ &&
+         m_FixedPointType() != vsp::FEA_FIX_PT_DELTA_UVN )
+    {
+        return false;
+    }
+
+    FeaPolyBeam* parent_beam = GetParentPolyBeam();
+    if ( !parent_beam )
+    {
+        return false;
+    }
+    if ( parent_beam->GetID() == pbeam_id )
+    {
+        return true;
+    }
+
+    vector < PolyBeamPoint* > pts = parent_beam->GetAllPoints();
+    for ( size_t i = 0; i < pts.size(); i++ )
+    {
+        FeaFixPoint* fp = dynamic_cast < FeaFixPoint* > ( StructureMgr.GetFeaPart( pts[i]->m_FixPtID ) );
+        if ( fp && fp->DependsOnPolyBeam( pbeam_id, depth + 1 ) )
+        {
+            return true;
+        }
+    }
+    return false;
 }
 
 vec2d FeaFixPoint::GetUW()
@@ -4543,6 +4644,12 @@ void FeaPolyBeam::ResuffixChain()
 
 PolyBeamPoint* FeaPolyBeam::AppendPoint( const string &fixpt_id, int surf_index )
 {
+    if ( FixPointMakesCycle( fixpt_id ) )
+    {
+        return nullptr;
+    }
+    m_EditNote.clear();
+
     PolyBeamPoint *pt = new PolyBeamPoint();
     pt->SetParentContainer( m_ID );
     pt->m_FixPtID = fixpt_id;
@@ -4567,7 +4674,7 @@ PolyBeamPoint* FeaPolyBeam::AppendPoint( const string &fixpt_id, int surf_index 
 
 PolyBeamPoint* FeaPolyBeam::InsertPoint( int iseg, const string &fixpt_id, int surf_index )
 {
-    if ( iseg < 0 || iseg >= NumSegments() )
+    if ( iseg < 0 || iseg >= NumSegments() || FixPointMakesCycle( fixpt_id ) )
     {
         return nullptr;
     }
@@ -4586,6 +4693,7 @@ PolyBeamPoint* FeaPolyBeam::InsertPoint( int iseg, const string &fixpt_id, int s
     m_SegmentVec.insert( m_SegmentVec.begin() + iseg + 1, seg );
 
     ResuffixChain();
+    NoteMovedFixPoints();
     m_SurfDirty = true;
     return pt;
 }
@@ -4614,6 +4722,7 @@ void FeaPolyBeam::DeletePoint( int ipt )
     }
 
     ResuffixChain();
+    NoteMovedFixPoints();
     m_SurfDirty = true;
 }
 
@@ -4630,6 +4739,7 @@ void FeaPolyBeam::DeleteAllPoints()
         delete m_SegmentVec[i];
     }
     m_SegmentVec.clear();
+    m_EditNote.clear();
 }
 
 PolyBeamPoint* FeaPolyBeam::GetPoint( int ipt )
@@ -4653,8 +4763,9 @@ PolyBeamSegment* FeaPolyBeam::GetSegment( int iseg )
 void FeaPolyBeam::SetPoint( int ipt, const string &fixpt_id, int surf_index )
 {
     PolyBeamPoint *pt = GetPoint( ipt );
-    if ( pt )
+    if ( pt && !FixPointMakesCycle( fixpt_id ) )
     {
+        m_EditNote.clear();
         pt->m_FixPtID = fixpt_id;
         pt->m_SurfIndex.Set( surf_index );
         m_SurfDirty = true;
@@ -4788,9 +4899,113 @@ bool FeaPolyBeam::CompSegNormal( int iseg, double t, vec3d &norm )
     return cross( v, axis ).mag() > 1.0e-3;
 }
 
+bool FeaPolyBeam::GetPosAtU( double u, double scale, vec3d &pnt, vec3d &dir, int &iseg, double &t )
+{
+    int nseg = NumSegments();
+    if ( nseg < 1 )
+    {
+        return false;
+    }
+
+    double s = std::max( 0.0, std::min( 1.0, u ) ) * nseg;
+    iseg = std::min( ( int )floor( s ), nseg - 1 );
+    t = s - iseg;
+
+    vec3d p0, p1;
+    if ( !GetSegmentEnds( iseg, scale, p0, p1 ) )
+    {
+        return false;
+    }
+
+    pnt = p0 + ( p1 - p0 ) * t;
+    dir = p1 - p0;
+    if ( dir.mag() > 0 )
+    {
+        dir.normalize();
+    }
+    else
+    {
+        dir = vec3d( 1, 0, 0 );
+    }
+    return true;
+}
+
+bool FeaPolyBeam::FixPointMakesCycle( const string &fixpt_id )
+{
+    FeaFixPoint* fp = dynamic_cast < FeaFixPoint* > ( StructureMgr.GetFeaPart( fixpt_id ) );
+    return fp && fp->DependsOnPolyBeam( m_ID );
+}
+
+bool FeaPolyBeam::DependsOnFixPoint( const string &fixpt_id, int depth )
+{
+    if ( depth > 32 )
+    {
+        return true;
+    }
+
+    for ( size_t i = 0; i < m_PointVec.size(); i++ )
+    {
+        if ( m_PointVec[i]->m_FixPtID == fixpt_id )
+        {
+            return true;
+        }
+
+        FeaFixPoint* fp = dynamic_cast < FeaFixPoint* > ( StructureMgr.GetFeaPart( m_PointVec[i]->m_FixPtID ) );
+        if ( fp )
+        {
+            FeaPolyBeam* pb = fp->GetParentPolyBeam();
+            if ( pb && pb != this && pb->DependsOnFixPoint( fixpt_id, depth + 1 ) )
+            {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+vector < string > FeaPolyBeam::GetFixPointsOnBeam()
+{
+    vector < string > names;
+    FeaStructure* fea_struct = StructureMgr.GetFeaStruct( m_StructID );
+    if ( !fea_struct )
+    {
+        return names;
+    }
+
+    vector < FeaPart* > prt_vec = fea_struct->GetFeaPartVec();
+    for ( size_t i = 0; i < prt_vec.size(); i++ )
+    {
+        FeaFixPoint* fp = dynamic_cast < FeaFixPoint* > ( prt_vec[i] );
+        if ( fp && fp->m_ParentFeaPartID == m_ID )
+        {
+            names.push_back( fp->GetName() );
+        }
+    }
+    return names;
+}
+
+void FeaPolyBeam::NoteMovedFixPoints()
+{
+    vector < string > names = GetFixPointsOnBeam();
+    m_EditNote.clear();
+    if ( !names.empty() )
+    {
+        m_EditNote = "segments changed, so fixed points on this beam moved:";
+        for ( size_t i = 0; i < names.size(); i++ )
+        {
+            m_EditNote += " " + names[i];
+        }
+    }
+}
+
 vector < string > FeaPolyBeam::GetWarnings()
 {
     vector < string > warn;
+
+    if ( !m_EditNote.empty() )
+    {
+        warn.push_back( m_EditNote );
+    }
 
     if ( NumPoints() < 2 )
     {
