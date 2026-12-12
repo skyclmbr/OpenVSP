@@ -914,6 +914,54 @@ FeaPartEditScreen::FeaPartEditScreen( ScreenMgr* mgr ) : BasicScreen( mgr, 400, 
     m_TrimEditLayout.AddButton( m_AddTrimPartButton, "Add" );
     m_TrimEditLayout.AddButton( m_DeleteTrimPartButton, "Delete" );
 
+    //==== FeaPolyBeam ====//
+    m_GenLayout.AddSubGroupLayout( m_PolyBeamEditLayout, m_GenLayout.GetRemainX(), m_GenLayout.GetRemainY() );
+    m_PolyBeamEditLayout.SetY( start_y );
+
+    m_PolyBeamEditLayout.AddDividerBox( "Poly Beam" );
+
+    m_PolyBeamEditLayout.SetFitWidthFlag( true );
+    m_PolyBeamEditLayout.SetSameLineFlag( false );
+
+    // Pointer for the widths of each column in the browser to support resizing
+    // Last column width must be 0
+    static int polybeam_col_widths[] = { 30, 110, 110, 90, 0 }; // 4 columns
+
+    m_PolyBeamBrowser = m_PolyBeamEditLayout.AddColResizeBrowser( polybeam_col_widths, 4, 150 );
+    m_PolyBeamBrowser->callback( staticScreenCB, this );
+    m_PolyBeamSegSelect = -1;
+
+    m_PolyBeamEditLayout.SetChoiceButtonWidth( m_PolyBeamEditLayout.GetRemainX() / 3 );
+
+    m_PolyBeamEditLayout.AddChoice( m_PolyBeamFixPtChoice, "Fixed Point" );
+    m_PolyBeamEditLayout.AddChoice( m_PolyBeamCopyChoice, "Symm. Copy" );
+
+    m_PolyBeamEditLayout.SetFitWidthFlag( false );
+    m_PolyBeamEditLayout.SetSameLineFlag( true );
+    m_PolyBeamEditLayout.SetButtonWidth( m_PolyBeamEditLayout.GetW() * 0.5 );
+
+    m_PolyBeamEditLayout.AddButton( m_PolyBeamAppendButton, "Add Point to End" );
+    m_PolyBeamEditLayout.AddButton( m_PolyBeamInsertButton, "Insert in Segment" );
+    m_PolyBeamEditLayout.ForceNewLine();
+    m_PolyBeamEditLayout.AddButton( m_PolyBeamSetStartButton, "Set Seg. Start" );
+    m_PolyBeamEditLayout.AddButton( m_PolyBeamSetEndButton, "Set Seg. End" );
+    m_PolyBeamEditLayout.ForceNewLine();
+    m_PolyBeamEditLayout.AddButton( m_PolyBeamDelStartButton, "Delete Seg. Start" );
+    m_PolyBeamEditLayout.AddButton( m_PolyBeamDelEndButton, "Delete Seg. End" );
+    m_PolyBeamEditLayout.ForceNewLine();
+
+    m_PolyBeamEditLayout.SetFitWidthFlag( true );
+    m_PolyBeamEditLayout.SetSameLineFlag( false );
+    m_PolyBeamEditLayout.AddButton( m_PolyBeamDelAllButton, "Delete All" );
+
+    m_PolyBeamEditLayout.AddYGap();
+    m_PolyBeamEditLayout.AddDividerBox( "Selected Segment" );
+
+    m_PolyBeamEditLayout.AddChoice( m_PolyBeamSegPropChoice, "Beam Property" );
+
+    m_PolyBeamEditLayout.AddYGap();
+    m_PolyBeamEditLayout.AddOutput( m_PolyBeamStatusOutput, "Status" );
+
     //=== SubSurfaces ===//
 
     //==== SSLine ====//
@@ -2381,6 +2429,96 @@ bool FeaPartEditScreen::Update()
 
                         FeaPartDispGroup( &m_TrimEditLayout );
                     }
+                    else if ( feaprt->GetType() == vsp::FEA_POLY_BEAM )
+                    {
+                        FeaPolyBeam* polybeam = dynamic_cast<FeaPolyBeam*>( feaprt );
+                        assert( polybeam );
+
+                        // A poly beam is beam elements only, with a property per segment.
+                        m_ShellPropertyChoice.Deactivate();
+                        m_OrientationChoice.Deactivate();
+                        m_CapPropertyChoice.Deactivate();
+                        m_KeepDelShellElementsToggleGroup.Deactivate();
+                        m_CreateBeamElementsToggle.Deactivate();
+
+                        UpdatePolyBeamFixPtChoice( polybeam );
+                        UpdatePolyBeamBrowser( polybeam );
+
+                        //==== Segment property choice: beam properties only ====//
+                        m_PolyBeamSegPropChoice.ClearItems();
+                        m_PolyBeamPropIDVec.clear();
+                        vector< FeaProperty* > property_vec = StructureMgr.GetFeaPropertyVec();
+                        for ( int i = 0; i < (int)property_vec.size(); ++i )
+                        {
+                            if ( property_vec[i]->m_FeaPropertyType() == vsp::FEA_BEAM )
+                            {
+                                m_PolyBeamSegPropChoice.AddItem( string( property_vec[i]->GetName() ), (int)m_PolyBeamPropIDVec.size() );
+                                m_PolyBeamPropIDVec.push_back( property_vec[i]->GetID() );
+                            }
+                        }
+                        m_PolyBeamSegPropChoice.UpdateItems();
+
+                        int nseg = polybeam->NumSegments();
+                        PolyBeamSegment* seg = polybeam->GetSegment( m_PolyBeamSegSelect );
+
+                        if ( seg )
+                        {
+                            m_PolyBeamSegPropChoice.Activate();
+                            int iprop = vector_find_val( m_PolyBeamPropIDVec, seg->m_FeaPropertyID );
+                            if ( iprop >= 0 )
+                            {
+                                m_PolyBeamSegPropChoice.SetVal( iprop );
+                            }
+                        }
+                        else
+                        {
+                            m_PolyBeamSegPropChoice.Deactivate();
+                        }
+
+                        // Buttons that act on the selected segment need one.
+                        if ( seg )
+                        {
+                            m_PolyBeamInsertButton.Activate();
+                            m_PolyBeamSetStartButton.Activate();
+                            m_PolyBeamSetEndButton.Activate();
+                            m_PolyBeamDelStartButton.Activate();
+                            m_PolyBeamDelEndButton.Activate();
+                        }
+                        else
+                        {
+                            m_PolyBeamInsertButton.Deactivate();
+                            m_PolyBeamSetStartButton.Deactivate();
+                            m_PolyBeamSetEndButton.Deactivate();
+                            m_PolyBeamDelStartButton.Deactivate();
+                            m_PolyBeamDelEndButton.Deactivate();
+                        }
+
+                        if ( m_PolyBeamFixPtIDVec.empty() )
+                        {
+                            m_PolyBeamAppendButton.Deactivate();
+                        }
+                        else
+                        {
+                            m_PolyBeamAppendButton.Activate();
+                        }
+
+                        vector < string > warn = polybeam->GetWarnings();
+                        string status;
+                        if ( warn.empty() )
+                        {
+                            status = std::to_string( polybeam->NumPoints() ) + " points, " + std::to_string( nseg ) + " segments";
+                        }
+                        else
+                        {
+                            for ( size_t i = 0; i < warn.size(); i++ )
+                            {
+                                status += ( i > 0 ? "; " : "" ) + warn[i];
+                            }
+                        }
+                        m_PolyBeamStatusOutput.Update( status );
+
+                        FeaPartDispGroup( &m_PolyBeamEditLayout );
+                    }
                     else
                     {
                         Hide();
@@ -3562,6 +3700,85 @@ void FeaPartEditScreen::GuiDeviceCallBack( GuiDevice* device )
         }
 
 
+        FeaPolyBeam* polybeam = dynamic_cast<FeaPolyBeam*>( feaprt );
+        if ( polybeam )
+        {
+            string fixpt_id;
+            int ifix = m_PolyBeamFixPtChoice.GetVal();
+            if ( ifix >= 0 && ifix < (int)m_PolyBeamFixPtIDVec.size() )
+            {
+                fixpt_id = m_PolyBeamFixPtIDVec[ ifix ];
+            }
+            int copy = m_PolyBeamCopyChoice.GetVal();
+            if ( copy < 0 )
+            {
+                copy = 0;
+            }
+
+            if ( device == &m_PolyBeamAppendButton )
+            {
+                if ( !fixpt_id.empty() )
+                {
+                    polybeam->AppendPoint( fixpt_id, copy );
+                    m_PolyBeamSegSelect = polybeam->NumSegments() - 1;
+                }
+            }
+            else if ( device == &m_PolyBeamInsertButton )
+            {
+                if ( !fixpt_id.empty() && polybeam->InsertPoint( m_PolyBeamSegSelect, fixpt_id, copy ) )
+                {
+                    m_PolyBeamSegSelect++; // Select the new second half, whose start is the new point.
+                }
+            }
+            else if ( device == &m_PolyBeamSetStartButton )
+            {
+                if ( !fixpt_id.empty() && polybeam->GetSegment( m_PolyBeamSegSelect ) )
+                {
+                    polybeam->SetPoint( m_PolyBeamSegSelect, fixpt_id, copy );
+                }
+            }
+            else if ( device == &m_PolyBeamSetEndButton )
+            {
+                if ( !fixpt_id.empty() && polybeam->GetSegment( m_PolyBeamSegSelect ) )
+                {
+                    polybeam->SetPoint( m_PolyBeamSegSelect + 1, fixpt_id, copy );
+                }
+            }
+            else if ( device == &m_PolyBeamDelStartButton )
+            {
+                if ( polybeam->GetSegment( m_PolyBeamSegSelect ) )
+                {
+                    polybeam->DeletePoint( m_PolyBeamSegSelect );
+                    m_PolyBeamSegSelect = min( m_PolyBeamSegSelect, polybeam->NumSegments() - 1 );
+                }
+            }
+            else if ( device == &m_PolyBeamDelEndButton )
+            {
+                if ( polybeam->GetSegment( m_PolyBeamSegSelect ) )
+                {
+                    polybeam->DeletePoint( m_PolyBeamSegSelect + 1 );
+                    m_PolyBeamSegSelect = min( m_PolyBeamSegSelect, polybeam->NumSegments() - 1 );
+                }
+            }
+            else if ( device == &m_PolyBeamDelAllButton )
+            {
+                polybeam->DeleteAllPoints();
+                m_PolyBeamSegSelect = -1;
+            }
+            else if ( device == &m_PolyBeamSegPropChoice )
+            {
+                PolyBeamSegment* seg = polybeam->GetSegment( m_PolyBeamSegSelect );
+                int iprop = m_PolyBeamSegPropChoice.GetVal();
+                if ( seg && iprop >= 0 && iprop < (int)m_PolyBeamPropIDVec.size() )
+                {
+                    seg->m_FeaPropertyID = m_PolyBeamPropIDVec[ iprop ];
+                }
+            }
+
+            polybeam->m_SurfDirty = true;
+            polybeam->ParmChanged( nullptr, Parm::SET_FROM_DEVICE ); // Redraw.
+        }
+
         FeaPolySpar* polyspar = dynamic_cast<FeaPolySpar*>( feaprt );
         if ( polyspar )
         {
@@ -3699,6 +3916,11 @@ void FeaPartEditScreen::CallBack( Fl_Widget* w )
                 }
             }
         }
+    }
+    else if ( w == m_PolyBeamBrowser )
+    {
+        // Row 1 is the header.
+        m_PolyBeamSegSelect = m_PolyBeamBrowser->value() - 2;
     }
     else if ( w == m_PolySparPointBrowser )
     {
@@ -3848,7 +4070,8 @@ void FeaPartEditScreen::UpdateFixPointParentChoice()
 
         for ( size_t i = 0; i < feaprt_vec.size(); i++ )
         {
-            if ( !structVec[StructureMgr.m_CurrStructIndex()]->FeaPartIsFixPoint( i ) )
+            if ( !structVec[StructureMgr.m_CurrStructIndex()]->FeaPartIsFixPoint( i ) &&
+                 !structVec[StructureMgr.m_CurrStructIndex()]->FeaPartIsPolyBeam( i ) )
             {
                 m_FixPointParentSurfChoice.AddItem( string( feaprt_vec[i]->GetName() ) );
                 m_FixPointParentIDVec.push_back( feaprt_vec[i]->GetID() );
@@ -3872,20 +4095,11 @@ void FeaPartEditScreen::UpdateFixPointParentChoice()
 
                     if ( parent_feaprt )
                     {
-                        int parent_index = structVec[StructureMgr.m_CurrStructIndex()]->GetFeaPartIndex( parent_feaprt );
-                        int num_fix_pnts_prior = 0;
-
-                        for ( size_t i = 0; i < parent_index; i++ )
+                        // Find the parent in the list by ID; the list leaves some part types out.
+                        int ichoice = vector_find_val( m_FixPointParentIDVec, parent_feaprt->GetID() );
+                        if ( ichoice >= 0 )
                         {
-                            if ( structVec[StructureMgr.m_CurrStructIndex()]->FeaPartIsFixPoint( i ) )
-                            {
-                                num_fix_pnts_prior++;
-                            }
-                        }
-
-                        if ( structVec[StructureMgr.m_CurrStructIndex()]->ValidFeaPartInd( parent_index - num_fix_pnts_prior ) )
-                        {
-                            m_FixPointParentSurfChoice.SetVal( parent_index - num_fix_pnts_prior );
+                            m_FixPointParentSurfChoice.SetVal( ichoice );
                         }
                     }
                     else
@@ -3923,6 +4137,7 @@ void FeaPartEditScreen::UpdateTrimPartChoice()
             if ( !fea_struct->FeaPartIsFixPoint( i ) &&
                  !fea_struct->FeaPartIsArray( i ) &&
                  !fea_struct->FeaPartIsTrim( i ) &&
+                 !fea_struct->FeaPartIsPolyBeam( i ) &&
                  !fea_struct->FeaPartIsSkin( i ) ) // Possibly could be done differently
             {
                 m_TrimPartChoice.AddItem( string( feaprt_vec[ i ]->GetName() ) );
@@ -4090,6 +4305,7 @@ void FeaPartEditScreen::FeaPartDispGroup( GroupLayout* group )
     m_RibArrayEditLayout.Hide();
     m_SliceArrayEditLayout.Hide();
     m_TrimEditLayout.Hide();
+    m_PolyBeamEditLayout.Hide();
 
     m_FeaSSLineGroup.Hide();
     m_FeaSSRecGroup.Hide();
@@ -4390,4 +4606,132 @@ void FeaPartEditScreen::UpdatePolySparPointBrowser( FeaPolySpar* polyspar )
             m_PolySparPointBrowser->ScrollToLine( m_PolySparPointSelVec[0] + 2 );
         }
     }
+}
+
+void FeaPartEditScreen::UpdatePolyBeamFixPtChoice( FeaPolyBeam* polybeam )
+{
+    int prev = m_PolyBeamFixPtChoice.GetVal();
+    string prev_id;
+    if ( prev >= 0 && prev < (int)m_PolyBeamFixPtIDVec.size() )
+    {
+        prev_id = m_PolyBeamFixPtIDVec[ prev ];
+    }
+
+    m_PolyBeamFixPtChoice.ClearItems();
+    m_PolyBeamFixPtIDVec.clear();
+
+    FeaStructure* fea_struct = nullptr;
+    if ( StructureMgr.ValidTotalFeaStructInd( StructureMgr.m_CurrStructIndex() ) )
+    {
+        fea_struct = StructureMgr.GetAllFeaStructs()[ StructureMgr.m_CurrStructIndex() ];
+    }
+    if ( fea_struct )
+    {
+        vector < FeaPart* > prt_vec = fea_struct->GetFeaPartVec();
+        for ( size_t i = 0; i < prt_vec.size(); i++ )
+        {
+            if ( fea_struct->FeaPartIsFixPoint( i ) )
+            {
+                m_PolyBeamFixPtChoice.AddItem( prt_vec[i]->GetName(), (int)m_PolyBeamFixPtIDVec.size() );
+                m_PolyBeamFixPtIDVec.push_back( prt_vec[i]->GetID() );
+            }
+        }
+    }
+    m_PolyBeamFixPtChoice.UpdateItems();
+
+    int sel = vector_find_val( m_PolyBeamFixPtIDVec, prev_id );
+    m_PolyBeamFixPtChoice.SetVal( sel >= 0 ? sel : 0 );
+
+    //==== Symmetric copies of the chosen fixed point ====//
+    int prev_copy = m_PolyBeamCopyChoice.GetVal();
+    m_PolyBeamCopyChoice.ClearItems();
+
+    int ncopy = 0;
+    int ifix = m_PolyBeamFixPtChoice.GetVal();
+    if ( ifix >= 0 && ifix < (int)m_PolyBeamFixPtIDVec.size() )
+    {
+        FeaFixPoint* fixpt = dynamic_cast< FeaFixPoint* >( StructureMgr.GetFeaPart( m_PolyBeamFixPtIDVec[ ifix ] ) );
+        if ( fixpt )
+        {
+            ncopy = fixpt->NumFixPoints();
+        }
+    }
+    for ( int i = 0; i < ncopy; i++ )
+    {
+        m_PolyBeamCopyChoice.AddItem( std::to_string( i ), i );
+    }
+    m_PolyBeamCopyChoice.UpdateItems();
+    m_PolyBeamCopyChoice.SetVal( ( prev_copy >= 0 && prev_copy < ncopy ) ? prev_copy : 0 );
+}
+
+void FeaPartEditScreen::UpdatePolyBeamBrowser( FeaPolyBeam* polybeam )
+{
+    if ( !polybeam )
+    {
+        return;
+    }
+
+    // A selection made on another PolyBeam does not carry over
+    if ( polybeam->GetID() != m_PolyBeamSelID )
+    {
+        m_PolyBeamSegSelect = -1;
+        m_PolyBeamSelID = polybeam->GetID();
+    }
+    if ( m_PolyBeamSegSelect >= polybeam->NumSegments() )
+    {
+        m_PolyBeamSegSelect = polybeam->NumSegments() - 1;
+    }
+
+    int h_pos = m_PolyBeamBrowser->hposition();
+    int v_pos = m_PolyBeamBrowser->vposition();
+
+    m_PolyBeamBrowser->clear();
+    m_PolyBeamBrowser->column_char( ':' );
+    m_PolyBeamBrowser->add( "@b@.#:@b@.START:@b@.END:@b@.PROPERTY" );
+
+    // The name of point ipt's fixed point, with its copy index when it is not the first.
+    auto pt_name = [&]( int ipt ) -> string
+    {
+        PolyBeamPoint* pt = polybeam->GetPoint( ipt );
+        if ( !pt )
+        {
+            return "";
+        }
+        FeaPart* fixpt = StructureMgr.GetFeaPart( pt->m_FixPtID );
+        if ( !fixpt )
+        {
+            return "<missing>";
+        }
+        string name = fixpt->GetName();
+        if ( pt->m_SurfIndex() > 0 )
+        {
+            name += " (" + std::to_string( pt->m_SurfIndex() ) + ")";
+        }
+        return name;
+    };
+
+    char str[512];
+    if ( polybeam->NumPoints() == 1 )
+    {
+        // One point and no segment yet: show it so the user sees the chain has started.
+        snprintf( str, sizeof( str ), "-:%s:(add a point):", pt_name( 0 ).c_str() );
+        m_PolyBeamBrowser->add( str );
+    }
+
+    for ( int i = 0; i < polybeam->NumSegments(); i++ )
+    {
+        PolyBeamSegment* seg = polybeam->GetSegment( i );
+        FeaProperty* prop = StructureMgr.GetFeaProperty( seg->m_FeaPropertyID );
+        snprintf( str, sizeof( str ), "%d:%s:%s:%s", i, pt_name( i ).c_str(), pt_name( i + 1 ).c_str(),
+                  prop ? prop->GetName().c_str() : "" );
+        m_PolyBeamBrowser->add( str );
+    }
+
+    if ( m_PolyBeamSegSelect >= 0 && polybeam->NumSegments() > 0 )
+    {
+        m_PolyBeamBrowser->select( m_PolyBeamSegSelect + 2 );
+    }
+
+    m_PolyBeamBrowser->hposition( h_pos );
+    m_PolyBeamBrowser->vposition( v_pos );
 }

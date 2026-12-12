@@ -21337,6 +21337,117 @@ extern std::string GetFeaPolySparPtNameByID( const std::string & pspar_id, const
     \ingroup FEAMesh
 */
 /*!
+    Get the number of points in an FEA Poly Beam chain. A chain of N points has N - 1 segments.
+    \param [in] pbeam_id string FEA Poly Beam part ID
+    \return int Number of points
+*/
+
+extern int GetFeaPolyBeamNumPt( const std::string & pbeam_id );
+
+/*!
+    \ingroup FEAMesh
+*/
+/*!
+    Add a point at the end of an FEA Poly Beam chain and return its ID. From the second point on, this adds a segment, which takes the settings of the segment before it.
+    \param [in] pbeam_id string FEA Poly Beam part ID
+    \param [in] fixpt_id string ID of the FEA Fixed Point the point uses
+    \param [in] surf_index int Symmetric copy of the fixed point to use (0 for the main copy)
+    \return string ID of the new point
+*/
+
+extern std::string AppendFeaPolyBeamPt( const std::string & pbeam_id, const std::string & fixpt_id, int surf_index );
+
+/*!
+    \ingroup FEAMesh
+*/
+/*!
+    Split a segment of an FEA Poly Beam with a new point. The first half keeps the segment; the second half is a new segment with the same settings.
+    \param [in] pbeam_id string FEA Poly Beam part ID
+    \param [in] seg_index int Index of the segment to split
+    \param [in] fixpt_id string ID of the FEA Fixed Point the new point uses
+    \param [in] surf_index int Symmetric copy of the fixed point to use
+    \return string ID of the new point
+*/
+
+extern std::string InsertFeaPolyBeamPt( const std::string & pbeam_id, int seg_index, const std::string & fixpt_id, int surf_index );
+
+/*!
+    \ingroup FEAMesh
+*/
+/*!
+    Delete a point of an FEA Poly Beam. An end point takes its one segment with it. An inner point joins its two segments into one, which keeps the settings of the segment before the point.
+    \param [in] pbeam_id string FEA Poly Beam part ID
+    \param [in] pt_index int Index of the point
+*/
+
+extern void DelFeaPolyBeamPt( const std::string & pbeam_id, int pt_index );
+
+/*!
+    \ingroup FEAMesh
+*/
+/*!
+    Set the FEA Fixed Point (and its symmetric copy) used by a point of an FEA Poly Beam.
+    \param [in] pbeam_id string FEA Poly Beam part ID
+    \param [in] pt_index int Index of the point
+    \param [in] fixpt_id string ID of the FEA Fixed Point
+    \param [in] surf_index int Symmetric copy of the fixed point to use
+*/
+
+extern void SetFeaPolyBeamPt( const std::string & pbeam_id, int pt_index, const std::string & fixpt_id, int surf_index );
+
+/*!
+    \ingroup FEAMesh
+*/
+/*!
+    Get the ID of the FEA Fixed Point used by a point of an FEA Poly Beam.
+    \param [in] pbeam_id string FEA Poly Beam part ID
+    \param [in] pt_index int Index of the point
+    \return string ID of the fixed point
+*/
+
+extern std::string GetFeaPolyBeamPtFixPtID( const std::string & pbeam_id, int pt_index );
+
+/*!
+    \ingroup FEAMesh
+*/
+/*!
+    Get the ID of a segment of an FEA Poly Beam. The ID is a ParmContainer ID that can be used with FindParm to reach the segment's orientation and pin flag parameters (group PolyBeamSegment).
+    \param [in] pbeam_id string FEA Poly Beam part ID
+    \param [in] seg_index int Index of the segment
+    \return string ID of the segment
+*/
+
+extern std::string GetFeaPolyBeamSegID( const std::string & pbeam_id, int seg_index );
+
+/*!
+    \ingroup FEAMesh
+*/
+/*!
+    Set the beam property of a segment of an FEA Poly Beam.
+    \param [in] pbeam_id string FEA Poly Beam part ID
+    \param [in] seg_index int Index of the segment
+    \param [in] prop_id string ID of an FEA beam property
+*/
+
+extern void SetFeaPolyBeamSegProperty( const std::string & pbeam_id, int seg_index, const std::string & prop_id );
+
+/*!
+    \ingroup FEAMesh
+*/
+/*!
+    Get the ID of the beam property of a segment of an FEA Poly Beam.
+    \param [in] pbeam_id string FEA Poly Beam part ID
+    \param [in] seg_index int Index of the segment
+    \return string ID of the FEA property
+*/
+
+extern std::string GetFeaPolyBeamSegProperty( const std::string & pbeam_id, int seg_index );
+
+
+/*!
+    \ingroup FEAMesh
+*/
+/*!
     Get the ID of a point in an FEA Poly Spar. The returned ID is a ParmContainer ID that can
     be used with FindParm to access the point's parameters such as Eta, U01, U0N, and XoC.
     \forcpponly

@@ -1500,6 +1500,8 @@ void ScriptMgrSingleton::RegisterEnums( asIScriptEngine* se )
     assert( r >= 0 );
     r = se->RegisterEnumValue( "FEA_PART_TYPE", "FEA_POLY_SPAR", FEA_POLY_SPAR );
     assert( r >= 0 );
+    r = se->RegisterEnumValue( "FEA_PART_TYPE", "FEA_POLY_BEAM", FEA_POLY_BEAM );
+    assert( r >= 0 );
     r = se->RegisterEnumValue( "FEA_PART_TYPE", "FEA_NUM_TYPES", FEA_NUM_TYPES );
     assert( r >= 0 );
 
@@ -1541,6 +1543,17 @@ void ScriptMgrSingleton::RegisterEnums( asIScriptEngine* se )
     r = se->RegisterEnumValue( "FEA_SLICE_TYPE", "XZ_ABS", XZ_ABS );
     assert( r >= 0 );
     r = se->RegisterEnumValue( "FEA_SLICE_TYPE", "SPINE_NORMAL", SPINE_NORMAL );
+    assert( r >= 0 );
+
+    r = se->RegisterEnum( "FEA_POLY_BEAM_NORM_FRAME" );
+    assert( r >= 0 );
+    r = se->RegisterEnumValue( "FEA_POLY_BEAM_NORM_FRAME", "POLY_BEAM_NORM_GLOBAL_XYZ", POLY_BEAM_NORM_GLOBAL_XYZ );
+    assert( r >= 0 );
+    r = se->RegisterEnumValue( "FEA_POLY_BEAM_NORM_FRAME", "POLY_BEAM_NORM_COMP_XYZ", POLY_BEAM_NORM_COMP_XYZ );
+    assert( r >= 0 );
+    r = se->RegisterEnumValue( "FEA_POLY_BEAM_NORM_FRAME", "POLY_BEAM_NORM_SURF_UVN", POLY_BEAM_NORM_SURF_UVN );
+    assert( r >= 0 );
+    r = se->RegisterEnumValue( "FEA_POLY_BEAM_NORM_FRAME", "NUM_POLY_BEAM_NORM_FRAMES", NUM_POLY_BEAM_NORM_FRAMES );
     assert( r >= 0 );
 
     r = se->RegisterEnum( "FEA_POLY_SPAR_POINT" );
@@ -7544,6 +7557,33 @@ void ScriptMgrSingleton::RegisterAPI( asIScriptEngine* se )
 
 
     r = se->RegisterGlobalFunction( "int GetFeaSubSurfIndex( const string & in ss_id )", asFUNCTION( vsp::GetFeaSubSurfIndex ), asCALL_CDECL );
+    assert( r >= 0 );
+
+    r = se->RegisterGlobalFunction( "int GetFeaPolyBeamNumPt( const string & in pbeam_id )", asFUNCTION( vsp::GetFeaPolyBeamNumPt ), asCALL_CDECL );
+    assert( r >= 0 );
+
+    r = se->RegisterGlobalFunction( "string AppendFeaPolyBeamPt( const string & in pbeam_id, const string & in fixpt_id, int surf_index )", asFUNCTION( vsp::AppendFeaPolyBeamPt ), asCALL_CDECL );
+    assert( r >= 0 );
+
+    r = se->RegisterGlobalFunction( "string InsertFeaPolyBeamPt( const string & in pbeam_id, int seg_index, const string & in fixpt_id, int surf_index )", asFUNCTION( vsp::InsertFeaPolyBeamPt ), asCALL_CDECL );
+    assert( r >= 0 );
+
+    r = se->RegisterGlobalFunction( "void DelFeaPolyBeamPt( const string & in pbeam_id, int pt_index )", asFUNCTION( vsp::DelFeaPolyBeamPt ), asCALL_CDECL );
+    assert( r >= 0 );
+
+    r = se->RegisterGlobalFunction( "void SetFeaPolyBeamPt( const string & in pbeam_id, int pt_index, const string & in fixpt_id, int surf_index )", asFUNCTION( vsp::SetFeaPolyBeamPt ), asCALL_CDECL );
+    assert( r >= 0 );
+
+    r = se->RegisterGlobalFunction( "string GetFeaPolyBeamPtFixPtID( const string & in pbeam_id, int pt_index )", asFUNCTION( vsp::GetFeaPolyBeamPtFixPtID ), asCALL_CDECL );
+    assert( r >= 0 );
+
+    r = se->RegisterGlobalFunction( "string GetFeaPolyBeamSegID( const string & in pbeam_id, int seg_index )", asFUNCTION( vsp::GetFeaPolyBeamSegID ), asCALL_CDECL );
+    assert( r >= 0 );
+
+    r = se->RegisterGlobalFunction( "void SetFeaPolyBeamSegProperty( const string & in pbeam_id, int seg_index, const string & in prop_id )", asFUNCTION( vsp::SetFeaPolyBeamSegProperty ), asCALL_CDECL );
+    assert( r >= 0 );
+
+    r = se->RegisterGlobalFunction( "string GetFeaPolyBeamSegProperty( const string & in pbeam_id, int seg_index )", asFUNCTION( vsp::GetFeaPolyBeamSegProperty ), asCALL_CDECL );
     assert( r >= 0 );
 
     r = se->RegisterGlobalFunction( "int GetFeaPolySparNumPt( const string & in pspar_id )", asFUNCTION( vsp::GetFeaPolySparNumPt ), asCALL_CDECL );

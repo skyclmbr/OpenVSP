@@ -7345,6 +7345,192 @@ int GetFeaSubSurfIndex( const std::string & ss_id )
     return index;
 }
 
+//==== Look up a FEA Poly Beam by ID, reporting through the named caller ====//
+static FeaPolyBeam* FindFeaPolyBeam( const std::string & pbeam_id, const std::string & caller )
+{
+    FeaPart* part = StructureMgr.GetFeaPart( pbeam_id );
+    if ( !part )
+    {
+        ErrorMgr.AddError( VSP_INVALID_ID, caller + "::Can't Find FEA Part " + pbeam_id );
+        return nullptr;
+    }
+
+    FeaPolyBeam* pbeam = dynamic_cast< FeaPolyBeam* >( part );
+    if ( !pbeam )
+    {
+        ErrorMgr.AddError( VSP_INVALID_TYPE, caller + "::FEA Part " + pbeam_id + " is not a poly beam" );
+    }
+    return pbeam;
+}
+
+//==== Check that an ID names an FEA Fixed Point ====//
+static bool CheckFeaFixPoint( const std::string & fixpt_id, const std::string & caller )
+{
+    if ( !dynamic_cast< FeaFixPoint* >( StructureMgr.GetFeaPart( fixpt_id ) ) )
+    {
+        ErrorMgr.AddError( VSP_INVALID_ID, caller + "::FEA Part " + fixpt_id + " is not a fixed point" );
+        return false;
+    }
+    return true;
+}
+
+static void UpdatePolyBeam( FeaPolyBeam* pbeam )
+{
+    pbeam->m_SurfDirty = true;
+    pbeam->Update();
+}
+
+int GetFeaPolyBeamNumPt( const std::string & pbeam_id )
+{
+    FeaPolyBeam* pbeam = FindFeaPolyBeam( pbeam_id, "GetFeaPolyBeamNumPt" );
+    if ( !pbeam )
+    {
+        return -1;
+    }
+    ErrorMgr.NoError();
+    return pbeam->NumPoints();
+}
+
+std::string AppendFeaPolyBeamPt( const std::string & pbeam_id, const std::string & fixpt_id, int surf_index )
+{
+    FeaPolyBeam* pbeam = FindFeaPolyBeam( pbeam_id, "AppendFeaPolyBeamPt" );
+    if ( !pbeam || !CheckFeaFixPoint( fixpt_id, "AppendFeaPolyBeamPt" ) )
+    {
+        return std::string();
+    }
+    PolyBeamPoint* pt = pbeam->AppendPoint( fixpt_id, surf_index );
+    UpdatePolyBeam( pbeam );
+    ErrorMgr.NoError();
+    return pt->GetID();
+}
+
+std::string InsertFeaPolyBeamPt( const std::string & pbeam_id, int seg_index, const std::string & fixpt_id, int surf_index )
+{
+    FeaPolyBeam* pbeam = FindFeaPolyBeam( pbeam_id, "InsertFeaPolyBeamPt" );
+    if ( !pbeam || !CheckFeaFixPoint( fixpt_id, "InsertFeaPolyBeamPt" ) )
+    {
+        return std::string();
+    }
+    PolyBeamPoint* pt = pbeam->InsertPoint( seg_index, fixpt_id, surf_index );
+    if ( !pt )
+    {
+        ErrorMgr.AddError( VSP_INDEX_OUT_RANGE, "InsertFeaPolyBeamPt::Segment index out of range " + to_string( seg_index ) );
+        return std::string();
+    }
+    UpdatePolyBeam( pbeam );
+    ErrorMgr.NoError();
+    return pt->GetID();
+}
+
+void DelFeaPolyBeamPt( const std::string & pbeam_id, int pt_index )
+{
+    FeaPolyBeam* pbeam = FindFeaPolyBeam( pbeam_id, "DelFeaPolyBeamPt" );
+    if ( !pbeam )
+    {
+        return;
+    }
+    if ( !pbeam->GetPoint( pt_index ) )
+    {
+        ErrorMgr.AddError( VSP_INDEX_OUT_RANGE, "DelFeaPolyBeamPt::Point index out of range " + to_string( pt_index ) );
+        return;
+    }
+    pbeam->DeletePoint( pt_index );
+    UpdatePolyBeam( pbeam );
+    ErrorMgr.NoError();
+}
+
+void SetFeaPolyBeamPt( const std::string & pbeam_id, int pt_index, const std::string & fixpt_id, int surf_index )
+{
+    FeaPolyBeam* pbeam = FindFeaPolyBeam( pbeam_id, "SetFeaPolyBeamPt" );
+    if ( !pbeam || !CheckFeaFixPoint( fixpt_id, "SetFeaPolyBeamPt" ) )
+    {
+        return;
+    }
+    if ( !pbeam->GetPoint( pt_index ) )
+    {
+        ErrorMgr.AddError( VSP_INDEX_OUT_RANGE, "SetFeaPolyBeamPt::Point index out of range " + to_string( pt_index ) );
+        return;
+    }
+    pbeam->SetPoint( pt_index, fixpt_id, surf_index );
+    UpdatePolyBeam( pbeam );
+    ErrorMgr.NoError();
+}
+
+std::string GetFeaPolyBeamPtFixPtID( const std::string & pbeam_id, int pt_index )
+{
+    FeaPolyBeam* pbeam = FindFeaPolyBeam( pbeam_id, "GetFeaPolyBeamPtFixPtID" );
+    if ( !pbeam )
+    {
+        return std::string();
+    }
+    PolyBeamPoint* pt = pbeam->GetPoint( pt_index );
+    if ( !pt )
+    {
+        ErrorMgr.AddError( VSP_INDEX_OUT_RANGE, "GetFeaPolyBeamPtFixPtID::Point index out of range " + to_string( pt_index ) );
+        return std::string();
+    }
+    ErrorMgr.NoError();
+    return pt->m_FixPtID;
+}
+
+std::string GetFeaPolyBeamSegID( const std::string & pbeam_id, int seg_index )
+{
+    FeaPolyBeam* pbeam = FindFeaPolyBeam( pbeam_id, "GetFeaPolyBeamSegID" );
+    if ( !pbeam )
+    {
+        return std::string();
+    }
+    PolyBeamSegment* seg = pbeam->GetSegment( seg_index );
+    if ( !seg )
+    {
+        ErrorMgr.AddError( VSP_INDEX_OUT_RANGE, "GetFeaPolyBeamSegID::Segment index out of range " + to_string( seg_index ) );
+        return std::string();
+    }
+    ErrorMgr.NoError();
+    return seg->GetID();
+}
+
+void SetFeaPolyBeamSegProperty( const std::string & pbeam_id, int seg_index, const std::string & prop_id )
+{
+    FeaPolyBeam* pbeam = FindFeaPolyBeam( pbeam_id, "SetFeaPolyBeamSegProperty" );
+    if ( !pbeam )
+    {
+        return;
+    }
+    PolyBeamSegment* seg = pbeam->GetSegment( seg_index );
+    if ( !seg )
+    {
+        ErrorMgr.AddError( VSP_INDEX_OUT_RANGE, "SetFeaPolyBeamSegProperty::Segment index out of range " + to_string( seg_index ) );
+        return;
+    }
+    FeaProperty* prop = StructureMgr.GetFeaProperty( prop_id );
+    if ( !prop || prop->m_FeaPropertyType() != vsp::FEA_BEAM )
+    {
+        ErrorMgr.AddError( VSP_INVALID_ID, "SetFeaPolyBeamSegProperty::" + prop_id + " is not a beam property" );
+        return;
+    }
+    seg->m_FeaPropertyID = prop_id;
+    UpdatePolyBeam( pbeam );
+    ErrorMgr.NoError();
+}
+
+std::string GetFeaPolyBeamSegProperty( const std::string & pbeam_id, int seg_index )
+{
+    FeaPolyBeam* pbeam = FindFeaPolyBeam( pbeam_id, "GetFeaPolyBeamSegProperty" );
+    if ( !pbeam )
+    {
+        return std::string();
+    }
+    PolyBeamSegment* seg = pbeam->GetSegment( seg_index );
+    if ( !seg )
+    {
+        ErrorMgr.AddError( VSP_INDEX_OUT_RANGE, "GetFeaPolyBeamSegProperty::Segment index out of range " + to_string( seg_index ) );
+        return std::string();
+    }
+    ErrorMgr.NoError();
+    return seg->m_FeaPropertyID;
+}
+
 int GetFeaPolySparNumPt( const std::string & pspar_id )
 {
     FeaPart* part = StructureMgr.GetFeaPart( pspar_id );

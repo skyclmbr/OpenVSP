@@ -2486,6 +2486,7 @@ void StructScreen::UpdateFeaPartChoice()
                     m_FeaPartChoice.AddItem( FeaPart::GetTypeName( vsp::FEA_RIB_ARRAY ), vsp::FEA_RIB_ARRAY );
                     m_FeaPartChoice.AddItem( FeaPart::GetTypeName( vsp::FEA_SLICE_ARRAY ), vsp::FEA_SLICE_ARRAY );
                     m_FeaPartChoice.AddItem( FeaPart::GetTypeName( vsp::FEA_TRIM ), vsp::FEA_TRIM );
+                    m_FeaPartChoice.AddItem( FeaPart::GetTypeName( vsp::FEA_POLY_BEAM ), vsp::FEA_POLY_BEAM );
 
                     // Number of non-subsurface types.  Used as an offset when indexing m_FeaPartChoice, but needing
                     // to index into subsurface part types.

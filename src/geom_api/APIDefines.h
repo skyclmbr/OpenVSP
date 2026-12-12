@@ -731,6 +731,7 @@ enum FEA_PART_TYPE { FEA_SLICE = 0,	/*!< Slice FEA Part type */
                      FEA_SKIN,	/*!< Skin FEA Part type */
                      FEA_TRIM,	/*!< Trim FEA Part type */
                      FEA_POLY_SPAR,	/*!< Poly Spar FEA Part type */
+                     FEA_POLY_BEAM,	/*!< Poly Beam FEA Part type: a chain of beam segments between fixed points */
                      FEA_NUM_TYPES	/*!< Number of FEA Part types */
 };
 
@@ -764,6 +765,16 @@ enum FEA_SLICE_TYPE { XY_BODY = 0,	/*!< Slice is parallel to parent Geom body XY
                       YZ_ABS,	/*!< Slice is parallel to absolute YZ plane */
                       XZ_ABS,	/*!< Slice is parallel to absolute XZ plane */
                       SPINE_NORMAL	/*!< Slice is perpendicular to thespine of the parent Geom */
+};
+
+/*!
+	\ingroup Enumerations
+*/
+/*! Enum for the frame in which an FEA Poly Beam segment's orientation (CBAR v) vector is given. */
+enum FEA_POLY_BEAM_NORM_FRAME { POLY_BEAM_NORM_GLOBAL_XYZ,	/*!< Vector components in the global X, Y, Z frame */
+                                POLY_BEAM_NORM_COMP_XYZ,	/*!< Vector components in the parent component's X, Y, Z frame */
+                                POLY_BEAM_NORM_SURF_UVN,	/*!< Vector components in the U, V, N frame of the end fixed points' parent surface */
+                                NUM_POLY_BEAM_NORM_FRAMES	/*!< Number of poly beam orientation frames */
 };
 
 /*!

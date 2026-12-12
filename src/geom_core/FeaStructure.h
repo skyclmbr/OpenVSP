@@ -101,6 +101,7 @@ public:
 
     bool FeaPartIsSkin( int ind );
     bool FeaPartIsTrim( int ind );
+    bool FeaPartIsPolyBeam( int ind );
     bool FeaPartIsType( int ind, int type );
 
     void IndividualizeRibArray( int rib_array_ind );
@@ -541,6 +542,120 @@ protected:
     bool PlaneAtYZero( piecewise_surface_type & surface ) const;
     bool LessThanY( piecewise_surface_type & surface, double val ) const;
 
+};
+
+// One point of a FeaPolyBeam chain: a fixed point, and which of its symmetric copies is used.
+class PolyBeamPoint : public ParmContainer
+{
+public:
+    PolyBeamPoint();
+
+    void ParmChanged( Parm* parm_ptr, int type ) override;
+
+    xmlNodePtr EncodeXml( xmlNodePtr & node ) override;
+    xmlNodePtr DecodeXml( xmlNodePtr & node ) override;
+
+    string m_FixPtID;
+    IntParm m_SurfIndex;
+};
+
+// One beam segment of a FeaPolyBeam chain, from point i to point i + 1.  The segment holds its
+// own beam property and orientation, so inserting or deleting points around it leaves it alone.
+class PolyBeamSegment : public ParmContainer
+{
+public:
+    PolyBeamSegment();
+
+    void ParmChanged( Parm* parm_ptr, int type ) override;
+
+    xmlNodePtr EncodeXml( xmlNodePtr & node ) override;
+    xmlNodePtr DecodeXml( xmlNodePtr & node ) override;
+
+    // Copy the property, orientation and pin flags of another segment.
+    void CopySettings( const PolyBeamSegment *other );
+
+    string m_FeaPropertyID;
+
+    IntParm m_NormFrame;   // vsp::FEA_POLY_BEAM_NORM_FRAME
+    Parm m_NormX;
+    Parm m_NormY;
+    Parm m_NormZ;
+    BoolParm m_NormFlip;
+
+    // CBAR pin flags: the degrees of freedom (digits 1-6, bar axes) released at end A and end B.
+    // Zero for none.  Digits are unique and in increasing order, e.g. 456.
+    IntParm m_PinA;
+    IntParm m_PinB;
+
+    static int CleanPinFlag( int pin );
+};
+
+// A chain of beam segments joining fixed points P0, P1, ... PN in order.  Segment i runs from
+// P(i) to P(i+1).  The part has no surface; it is meshed by a line mesher between the points.
+class FeaPolyBeam : public FeaPart
+{
+public:
+
+    FeaPolyBeam( const string &geomID, const string &structID, int type = vsp::FEA_POLY_BEAM );
+    virtual ~FeaPolyBeam();
+
+    virtual void Update();
+    virtual void UpdateSurface();
+
+    virtual xmlNodePtr EncodeXml( xmlNodePtr & node );
+    virtual xmlNodePtr DecodeXml( xmlNodePtr & node );
+
+    virtual void UpdateDrawObjs();
+    virtual void SetDrawObjHighlight( bool highlight );
+
+    virtual bool PtsOnPlanarPart( const vector < vec3d > & pnts, double minlen, int surf_ind = 0 )
+    {
+        return false;
+    }
+
+    //==== Chain editing ====//
+    int NumPoints() const                   { return ( int )m_PointVec.size(); }
+    int NumSegments() const                 { return m_PointVec.size() > 1 ? ( int )m_PointVec.size() - 1 : 0; }
+
+    // Add a point at the end of the chain.  From the second point on, this adds a segment, which
+    // takes the settings of the segment before it.
+    PolyBeamPoint* AppendPoint( const string &fixpt_id, int surf_index = 0 );
+
+    // Split segment iseg with a new point between its ends.  The first half keeps the segment;
+    // the second half is a new segment with the same settings.
+    PolyBeamPoint* InsertPoint( int iseg, const string &fixpt_id, int surf_index = 0 );
+
+    // Remove point ipt.  An end point takes its one segment with it.  An inner point joins its
+    // two segments into one, which keeps the settings of the segment before the point.
+    void DeletePoint( int ipt );
+    void DeleteAllPoints();
+
+    PolyBeamPoint* GetPoint( int ipt );
+    PolyBeamSegment* GetSegment( int iseg );
+    vector < PolyBeamPoint* > GetAllPoints()         { return m_PointVec; }
+    vector < PolyBeamSegment* > GetAllSegments()     { return m_SegmentVec; }
+
+    // Set which fixed point (and copy) point ipt uses.
+    void SetPoint( int ipt, const string &fixpt_id, int surf_index );
+
+    //==== Geometry ====//
+    // The coordinates of point ipt, times scale.  False when its fixed point is missing or has no
+    // copy at its index.
+    bool GetPointPos( int ipt, double scale, vec3d &pnt );
+    bool GetSegmentEnds( int iseg, double scale, vec3d &p0, vec3d &p1 );
+
+    // True when fixed point fixpt_id is one of this chain's points.
+    bool UsesFixPoint( const string &fixpt_id ) const;
+
+    // Names of the problems with the chain (missing fixed points, zero-length segments).
+    vector < string > GetWarnings();
+
+protected:
+
+    void ResuffixChain();
+
+    vector < PolyBeamPoint* > m_PointVec;
+    vector < PolyBeamSegment* > m_SegmentVec;
 };
 
 class FeaPartTrim : public FeaPart

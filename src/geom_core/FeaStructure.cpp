@@ -240,6 +240,27 @@ void FeaStructure::ReSuffixGroupNames()
         m_FeaBCVec[i]->SetGroupDisplaySuffix( i );
     }
 
+    // The points and segments of every poly beam, counted across the structure, as for poly spar points.
+    int nbpt = 0;
+    int nbseg = 0;
+    for ( size_t i = 0; i < m_FeaPartVec.size(); i++ )
+    {
+        FeaPolyBeam* beam = dynamic_cast< FeaPolyBeam* >( m_FeaPartVec[i] );
+        if ( beam )
+        {
+            vector < PolyBeamPoint* > pts = beam->GetAllPoints();
+            for ( size_t j = 0; j < pts.size(); j++ )
+            {
+                pts[j]->SetGroupDisplaySuffix( nbpt++ );
+            }
+            vector < PolyBeamSegment* > segs = beam->GetAllSegments();
+            for ( size_t j = 0; j < segs.size(); j++ )
+            {
+                segs[j]->SetGroupDisplaySuffix( nbseg++ );
+            }
+        }
+    }
+
     // The points of every poly spar, counted across the structure, as they are all listed under it.
     int npt = 0;
     for ( size_t i = 0; i < m_FeaPartVec.size(); i++ )
@@ -310,6 +331,11 @@ FeaPart* FeaStructure::AddFeaPart( int type )
     {
         feaprt = new FeaPartTrim( m_ParentGeomID, GetID() );
         feaprt->SetName( string( "Trim" + std::to_string( m_FeaPartCount ) ) );
+    }
+    else if ( type == vsp::FEA_POLY_BEAM )
+    {
+        feaprt = new FeaPolyBeam( m_ParentGeomID, GetID() );
+        feaprt->SetName( string( "PolyBeam" + std::to_string( m_FeaPartCount ) ) );
     }
 
     if ( feaprt )
@@ -502,7 +528,7 @@ void FeaStructure::UpdateFeaParts()
 {
     for ( unsigned int i = 0; i < m_FeaPartVec.size(); i++ )
     {
-        if ( !FeaPartIsTrim( i ) && !FeaPartIsFixPoint( i ) ) // Update all normal parts first.
+        if ( !FeaPartIsTrim( i ) && !FeaPartIsFixPoint( i ) && !FeaPartIsPolyBeam( i ) ) // Update all normal parts first.
         {
             m_FeaPartVec[ i ]->Update();
         }
@@ -510,7 +536,7 @@ void FeaStructure::UpdateFeaParts()
 
     for ( unsigned int i = 0; i < m_FeaPartVec.size(); i++ )
     {
-        if ( FeaPartIsTrim( i ) || FeaPartIsFixPoint( i ) ) // Update all trim and fix point parts on second pass.
+        if ( FeaPartIsTrim( i ) || FeaPartIsFixPoint( i ) || FeaPartIsPolyBeam( i ) ) // Update all trim, fix point and poly beam parts on second pass.
         {
             m_FeaPartVec[i]->Update();
         }
@@ -661,6 +687,11 @@ bool FeaStructure::FeaPartIsSkin( int ind )
 bool FeaStructure::FeaPartIsTrim( int ind )
 {
     return FeaPartIsType( ind, vsp::FEA_TRIM );
+}
+
+bool FeaStructure::FeaPartIsPolyBeam( int ind )
+{
+    return FeaPartIsType( ind, vsp::FEA_POLY_BEAM );
 }
 
 bool FeaStructure::FeaPartIsType( int ind, int type )
@@ -1425,6 +1456,10 @@ string FeaPart::GetTypeName( int type )
     if ( type == vsp::FEA_TRIM )
     {
         return string( "Trim" );
+    }
+    if ( type == vsp::FEA_POLY_BEAM )
+    {
+        return string( "Poly_Beam" );
     }
 
     return string( "NONE" );
@@ -4182,6 +4217,535 @@ int FeaFixPoint::NumFixPoints()
     }
 
     return 0;
+}
+
+//////////////////////////////////////////////////////
+//================= PolyBeamPoint ==================//
+//////////////////////////////////////////////////////
+
+PolyBeamPoint::PolyBeamPoint()
+{
+    m_Name = "PolyBeamPoint";
+
+    m_SurfIndex.Init( "SurfIndex", "PolyBeamPoint", this, 0, 0, 1e6 );
+    m_SurfIndex.SetDescript( "Symmetric copy of the fixed point used by this point" );
+}
+
+void PolyBeamPoint::ParmChanged( Parm* parm_ptr, int type )
+{
+    if ( type == Parm::SET )
+    {
+        m_LateUpdateFlag = true;
+    }
+
+    ParmContainer* pc = GetParentContainerPtr();
+    if ( pc )
+    {
+        pc->ParmChanged( parm_ptr, type );
+    }
+}
+
+xmlNodePtr PolyBeamPoint::EncodeXml( xmlNodePtr & node )
+{
+    xmlNodePtr pc_node = ParmContainer::EncodeXml( node );
+    XmlUtil::AddStringNode( node, "FixPtID", m_FixPtID );
+    return pc_node;
+}
+
+xmlNodePtr PolyBeamPoint::DecodeXml( xmlNodePtr & node )
+{
+    xmlNodePtr pc_node = ParmContainer::DecodeXml( node );
+    m_FixPtID = IDMgr.RemapRefID( XmlUtil::FindString( node, "FixPtID", m_FixPtID ) );
+    return pc_node;
+}
+
+//////////////////////////////////////////////////////
+//================ PolyBeamSegment =================//
+//////////////////////////////////////////////////////
+
+PolyBeamSegment::PolyBeamSegment()
+{
+    m_Name = "PolyBeamSegment";
+
+    m_NormFrame.Init( "NormFrame", "PolyBeamSegment", this, vsp::POLY_BEAM_NORM_GLOBAL_XYZ, vsp::POLY_BEAM_NORM_GLOBAL_XYZ, vsp::NUM_POLY_BEAM_NORM_FRAMES - 1 );
+    m_NormFrame.SetDescript( "Frame of the beam orientation vector components" );
+
+    m_NormX.Init( "NormX", "PolyBeamSegment", this, 0.0, -1e12, 1e12 );
+    m_NormX.SetDescript( "First component of the beam orientation vector" );
+
+    m_NormY.Init( "NormY", "PolyBeamSegment", this, 0.0, -1e12, 1e12 );
+    m_NormY.SetDescript( "Second component of the beam orientation vector" );
+
+    m_NormZ.Init( "NormZ", "PolyBeamSegment", this, 1.0, -1e12, 1e12 );
+    m_NormZ.SetDescript( "Third component of the beam orientation vector" );
+
+    m_NormFlip.Init( "NormFlip", "PolyBeamSegment", this, false, false, true );
+    m_NormFlip.SetDescript( "Reverse the beam orientation vector" );
+
+    m_PinA.Init( "PinA", "PolyBeamSegment", this, 0, 0, 123456 );
+    m_PinA.SetDescript( "Degrees of freedom released at the segment start (CBAR PA)" );
+
+    m_PinB.Init( "PinB", "PolyBeamSegment", this, 0, 0, 123456 );
+    m_PinB.SetDescript( "Degrees of freedom released at the segment end (CBAR PB)" );
+}
+
+void PolyBeamSegment::ParmChanged( Parm* parm_ptr, int type )
+{
+    if ( type == Parm::SET )
+    {
+        m_LateUpdateFlag = true;
+    }
+
+    // Keep the pin flags to unique digits 1-6 in increasing order.
+    if ( parm_ptr == &m_PinA || parm_ptr == &m_PinB )
+    {
+        IntParm *pin = static_cast< IntParm* >( parm_ptr );
+        int clean = CleanPinFlag( pin->Get() );
+        if ( clean != pin->Get() )
+        {
+            pin->Set( clean );
+            return;
+        }
+    }
+
+    ParmContainer* pc = GetParentContainerPtr();
+    if ( pc )
+    {
+        pc->ParmChanged( parm_ptr, type );
+    }
+}
+
+int PolyBeamSegment::CleanPinFlag( int pin )
+{
+    bool has[7] = { false, false, false, false, false, false, false };
+    pin = std::abs( pin );
+    while ( pin > 0 )
+    {
+        int d = pin % 10;
+        if ( d >= 1 && d <= 6 )
+        {
+            has[d] = true;
+        }
+        pin /= 10;
+    }
+
+    int clean = 0;
+    for ( int d = 1; d <= 6; d++ )
+    {
+        if ( has[d] )
+        {
+            clean = clean * 10 + d;
+        }
+    }
+    return clean;
+}
+
+void PolyBeamSegment::CopySettings( const PolyBeamSegment *other )
+{
+    if ( !other )
+    {
+        return;
+    }
+
+    m_FeaPropertyID = other->m_FeaPropertyID;
+    m_NormFrame.Set( other->m_NormFrame.Get() );
+    m_NormX.Set( other->m_NormX.Get() );
+    m_NormY.Set( other->m_NormY.Get() );
+    m_NormZ.Set( other->m_NormZ.Get() );
+    m_NormFlip.Set( other->m_NormFlip.Get() );
+    m_PinA.Set( other->m_PinA.Get() );
+    m_PinB.Set( other->m_PinB.Get() );
+}
+
+xmlNodePtr PolyBeamSegment::EncodeXml( xmlNodePtr & node )
+{
+    xmlNodePtr pc_node = ParmContainer::EncodeXml( node );
+    XmlUtil::AddStringNode( node, "FeaPropertyID", m_FeaPropertyID );
+    return pc_node;
+}
+
+xmlNodePtr PolyBeamSegment::DecodeXml( xmlNodePtr & node )
+{
+    xmlNodePtr pc_node = ParmContainer::DecodeXml( node );
+    m_FeaPropertyID = IDMgr.RemapRefID( XmlUtil::FindString( node, "FeaPropertyID", m_FeaPropertyID ) );
+    return pc_node;
+}
+
+//////////////////////////////////////////////////////
+//================== FeaPolyBeam ===================//
+//////////////////////////////////////////////////////
+
+FeaPolyBeam::FeaPolyBeam( const string &geomID, const string &structID, int type ) : FeaPart( geomID, structID, type )
+{
+    // A poly beam is beam elements only.
+    m_CreateBeamElements.Set( true );
+    m_KeepDelShellElements.Set( vsp::FEA_DELETE );
+}
+
+FeaPolyBeam::~FeaPolyBeam()
+{
+    DeleteAllPoints();
+}
+
+void FeaPolyBeam::Update()
+{
+    // The chain follows fixed points that move without telling it, so it is rebuilt on every
+    // update.  That is only a handful of point evaluations.
+    m_SurfDirty = true;
+
+    m_CreateBeamElements.Set( true );
+    m_KeepDelShellElements.Set( vsp::FEA_DELETE );
+
+    // A new segment takes some beam property until the user picks one.
+    for ( size_t i = 0; i < m_SegmentVec.size(); i++ )
+    {
+        if ( !StructureMgr.GetFeaProperty( m_SegmentVec[i]->m_FeaPropertyID ) )
+        {
+            m_SegmentVec[i]->m_FeaPropertyID = StructureMgr.GetSomeBeamProperty();
+        }
+    }
+
+    FeaPart::Update();
+}
+
+void FeaPolyBeam::UpdateSurface()
+{
+    // A poly beam has no surface; nothing of it reaches the surface mesher.
+    m_MainFeaPartSurfVec.clear();
+}
+
+xmlNodePtr FeaPolyBeam::EncodeXml( xmlNodePtr & node )
+{
+    xmlNodePtr part_info = FeaPart::EncodeXml( node );
+
+    xmlNodePtr pts_node = xmlNewChild( part_info, nullptr, BAD_CAST "PolyBeamPoints", nullptr );
+    for ( size_t i = 0; i < m_PointVec.size(); i++ )
+    {
+        xmlNodePtr pt_node = xmlNewChild( pts_node, nullptr, BAD_CAST "PolyBeamPoint", nullptr );
+        m_PointVec[i]->EncodeXml( pt_node );
+    }
+
+    xmlNodePtr segs_node = xmlNewChild( part_info, nullptr, BAD_CAST "PolyBeamSegments", nullptr );
+    for ( size_t i = 0; i < m_SegmentVec.size(); i++ )
+    {
+        xmlNodePtr seg_node = xmlNewChild( segs_node, nullptr, BAD_CAST "PolyBeamSegment", nullptr );
+        m_SegmentVec[i]->EncodeXml( seg_node );
+    }
+
+    return part_info;
+}
+
+xmlNodePtr FeaPolyBeam::DecodeXml( xmlNodePtr & node )
+{
+    DeleteAllPoints();
+
+    // FeaPart::EncodeXml writes the chain inside the part's ParmContainer node, which DecodeXml returns.
+    xmlNodePtr part_info = FeaPart::DecodeXml( node );
+
+    xmlNodePtr pts_node = XmlUtil::GetNode( part_info, "PolyBeamPoints", 0 );
+    if ( pts_node )
+    {
+        vector< xmlNodePtr > pt_nodes = XmlUtil::GetNodes( pts_node, "PolyBeamPoint" );
+        for ( size_t i = 0; i < pt_nodes.size(); i++ )
+        {
+            PolyBeamPoint *pt = new PolyBeamPoint();
+            pt->SetParentContainer( m_ID );
+            pt->DecodeXml( pt_nodes[i] );
+            m_PointVec.push_back( pt );
+        }
+    }
+
+    xmlNodePtr segs_node = XmlUtil::GetNode( part_info, "PolyBeamSegments", 0 );
+    if ( segs_node )
+    {
+        vector< xmlNodePtr > seg_nodes = XmlUtil::GetNodes( segs_node, "PolyBeamSegment" );
+        for ( size_t i = 0; i < seg_nodes.size(); i++ )
+        {
+            PolyBeamSegment *seg = new PolyBeamSegment();
+            seg->SetParentContainer( m_ID );
+            seg->DecodeXml( seg_nodes[i] );
+            m_SegmentVec.push_back( seg );
+        }
+    }
+
+    // A chain of N points has N - 1 segments; repair a file that does not agree.
+    while ( m_SegmentVec.size() > ( size_t )NumSegments() )
+    {
+        delete m_SegmentVec.back();
+        m_SegmentVec.pop_back();
+    }
+    while ( m_SegmentVec.size() < ( size_t )NumSegments() )
+    {
+        PolyBeamSegment *seg = new PolyBeamSegment();
+        seg->SetParentContainer( m_ID );
+        if ( !m_SegmentVec.empty() )
+        {
+            seg->CopySettings( m_SegmentVec.back() );
+        }
+        m_SegmentVec.push_back( seg );
+    }
+
+    ResuffixChain();
+
+    return part_info;
+}
+
+void FeaPolyBeam::ResuffixChain()
+{
+    FeaStructure* fea_struct = StructureMgr.GetFeaStruct( m_StructID );
+    if ( fea_struct )
+    {
+        fea_struct->ReSuffixGroupNames();
+    }
+}
+
+PolyBeamPoint* FeaPolyBeam::AppendPoint( const string &fixpt_id, int surf_index )
+{
+    PolyBeamPoint *pt = new PolyBeamPoint();
+    pt->SetParentContainer( m_ID );
+    pt->m_FixPtID = fixpt_id;
+    pt->m_SurfIndex.Set( surf_index );
+    m_PointVec.push_back( pt );
+
+    if ( m_PointVec.size() > 1 )
+    {
+        PolyBeamSegment *seg = new PolyBeamSegment();
+        seg->SetParentContainer( m_ID );
+        if ( !m_SegmentVec.empty() )
+        {
+            seg->CopySettings( m_SegmentVec.back() );
+        }
+        m_SegmentVec.push_back( seg );
+    }
+
+    ResuffixChain();
+    m_SurfDirty = true;
+    return pt;
+}
+
+PolyBeamPoint* FeaPolyBeam::InsertPoint( int iseg, const string &fixpt_id, int surf_index )
+{
+    if ( iseg < 0 || iseg >= NumSegments() )
+    {
+        return nullptr;
+    }
+
+    PolyBeamPoint *pt = new PolyBeamPoint();
+    pt->SetParentContainer( m_ID );
+    pt->m_FixPtID = fixpt_id;
+    pt->m_SurfIndex.Set( surf_index );
+
+    // Segment iseg runs from point iseg to point iseg + 1; the new point goes between them.
+    m_PointVec.insert( m_PointVec.begin() + iseg + 1, pt );
+
+    PolyBeamSegment *seg = new PolyBeamSegment();
+    seg->SetParentContainer( m_ID );
+    seg->CopySettings( m_SegmentVec[ iseg ] );
+    m_SegmentVec.insert( m_SegmentVec.begin() + iseg + 1, seg );
+
+    ResuffixChain();
+    m_SurfDirty = true;
+    return pt;
+}
+
+void FeaPolyBeam::DeletePoint( int ipt )
+{
+    if ( ipt < 0 || ipt >= NumPoints() )
+    {
+        return;
+    }
+
+    delete m_PointVec[ ipt ];
+    m_PointVec.erase( m_PointVec.begin() + ipt );
+
+    if ( !m_SegmentVec.empty() )
+    {
+        // An end point takes its one segment.  An inner point takes the segment after it, so the
+        // joined segment keeps the settings of the segment before the point.
+        int iseg = ipt;
+        if ( iseg >= ( int )m_SegmentVec.size() )
+        {
+            iseg = ( int )m_SegmentVec.size() - 1;
+        }
+        delete m_SegmentVec[ iseg ];
+        m_SegmentVec.erase( m_SegmentVec.begin() + iseg );
+    }
+
+    ResuffixChain();
+    m_SurfDirty = true;
+}
+
+void FeaPolyBeam::DeleteAllPoints()
+{
+    for ( size_t i = 0; i < m_PointVec.size(); i++ )
+    {
+        delete m_PointVec[i];
+    }
+    m_PointVec.clear();
+
+    for ( size_t i = 0; i < m_SegmentVec.size(); i++ )
+    {
+        delete m_SegmentVec[i];
+    }
+    m_SegmentVec.clear();
+}
+
+PolyBeamPoint* FeaPolyBeam::GetPoint( int ipt )
+{
+    if ( ipt >= 0 && ipt < NumPoints() )
+    {
+        return m_PointVec[ ipt ];
+    }
+    return nullptr;
+}
+
+PolyBeamSegment* FeaPolyBeam::GetSegment( int iseg )
+{
+    if ( iseg >= 0 && iseg < ( int )m_SegmentVec.size() )
+    {
+        return m_SegmentVec[ iseg ];
+    }
+    return nullptr;
+}
+
+void FeaPolyBeam::SetPoint( int ipt, const string &fixpt_id, int surf_index )
+{
+    PolyBeamPoint *pt = GetPoint( ipt );
+    if ( pt )
+    {
+        pt->m_FixPtID = fixpt_id;
+        pt->m_SurfIndex.Set( surf_index );
+        m_SurfDirty = true;
+    }
+}
+
+bool FeaPolyBeam::GetPointPos( int ipt, double scale, vec3d &pnt )
+{
+    PolyBeamPoint *pt = GetPoint( ipt );
+    if ( !pt )
+    {
+        return false;
+    }
+
+    FeaFixPoint *fixpt = dynamic_cast< FeaFixPoint* >( StructureMgr.GetFeaPart( pt->m_FixPtID ) );
+    if ( !fixpt )
+    {
+        return false;
+    }
+
+    vector < vec3d > pnts = fixpt->GetPntVec( scale );
+    int k = pt->m_SurfIndex();
+    if ( k < 0 || k >= ( int )pnts.size() )
+    {
+        return false;
+    }
+
+    pnt = pnts[ k ];
+    return true;
+}
+
+bool FeaPolyBeam::GetSegmentEnds( int iseg, double scale, vec3d &p0, vec3d &p1 )
+{
+    if ( iseg < 0 || iseg >= NumSegments() )
+    {
+        return false;
+    }
+    return GetPointPos( iseg, scale, p0 ) && GetPointPos( iseg + 1, scale, p1 );
+}
+
+bool FeaPolyBeam::UsesFixPoint( const string &fixpt_id ) const
+{
+    for ( size_t i = 0; i < m_PointVec.size(); i++ )
+    {
+        if ( m_PointVec[i]->m_FixPtID == fixpt_id )
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+vector < string > FeaPolyBeam::GetWarnings()
+{
+    vector < string > warn;
+
+    if ( NumPoints() < 2 )
+    {
+        warn.push_back( "needs at least two points" );
+    }
+
+    for ( int i = 0; i < NumPoints(); i++ )
+    {
+        vec3d p;
+        if ( !GetPointPos( i, 1.0, p ) )
+        {
+            warn.push_back( "point " + std::to_string( i ) + " has no fixed point" );
+        }
+    }
+
+    for ( int i = 0; i < NumSegments(); i++ )
+    {
+        vec3d p0, p1;
+        if ( GetSegmentEnds( i, 1.0, p0, p1 ) && dist( p0, p1 ) < FLT_EPSILON )
+        {
+            warn.push_back( "segment " + std::to_string( i ) + " has zero length" );
+        }
+    }
+
+    return warn;
+}
+
+void FeaPolyBeam::UpdateDrawObjs()
+{
+    DrawObj lineDO;
+    DrawObj ptDO;
+
+    for ( int i = 0; i < NumSegments(); i++ )
+    {
+        vec3d p0, p1;
+        if ( GetSegmentEnds( i, 1.0, p0, p1 ) )
+        {
+            lineDO.m_PntVec.push_back( p0 );
+            lineDO.m_PntVec.push_back( p1 );
+        }
+    }
+
+    for ( int i = 0; i < NumPoints(); i++ )
+    {
+        vec3d p;
+        if ( GetPointPos( i, 1.0, p ) )
+        {
+            ptDO.m_PntVec.push_back( p );
+        }
+    }
+
+    lineDO.m_GeomID = m_ID + "_PolyBeamLines";
+    lineDO.m_Screen = DrawObj::VSP_MAIN_SCREEN;
+    lineDO.m_Type = DrawObj::VSP_LINES;
+    lineDO.m_LineWidth = 3.0;
+    lineDO.m_LineColor = vec3d( 0.0, 0.0, 0.0 );
+    lineDO.m_GeomChanged = true;
+
+    ptDO.m_GeomID = m_ID + "_PolyBeamPts";
+    ptDO.m_Screen = DrawObj::VSP_MAIN_SCREEN;
+    ptDO.m_Type = DrawObj::VSP_POINTS;
+    ptDO.m_PointSize = 6.0;
+    ptDO.m_PointColor = vec3d( 0.0, 0.0, 0.0 );
+    ptDO.m_GeomChanged = true;
+
+    m_FeaPartDO.clear();
+    m_FeaPartDO.push_back( lineDO );
+    m_FeaPartDO.push_back( ptDO );
+}
+
+void FeaPolyBeam::SetDrawObjHighlight( bool highlight )
+{
+    vec3d c = highlight ? vec3d( 1.0, 0.0, 0.0 ) : vec3d( 0.0, 0.0, 0.0 );
+    for ( size_t j = 0; j < m_FeaPartDO.size(); j++ )
+    {
+        m_FeaPartDO[j].m_LineColor = c;
+        m_FeaPartDO[j].m_PointColor = c;
+    }
 }
 
 ////////////////////////////////////////////////////

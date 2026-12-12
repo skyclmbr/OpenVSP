@@ -41,6 +41,8 @@ public:
     virtual void UpdateTrimPartChoice();
     virtual void UpdateUnitLabels();
     virtual void UpdatePolySparPointBrowser( FeaPolySpar* polyspar );
+    virtual void UpdatePolyBeamBrowser( FeaPolyBeam* polybeam );
+    virtual void UpdatePolyBeamFixPtChoice( FeaPolyBeam* polybeam );
 
 private:
 
@@ -59,6 +61,7 @@ private:
     GroupLayout m_RibArrayEditLayout;
     GroupLayout m_SliceArrayEditLayout;
     GroupLayout m_TrimEditLayout;
+    GroupLayout m_PolyBeamEditLayout;
     GroupLayout m_FeaSSLineGroup;
     GroupLayout m_FeaSSRecGroup;
     GroupLayout m_FeaSSEllGroup;
@@ -136,6 +139,28 @@ private:
     IndexSelector m_SparEndSectIndexSelector;
     SliderAdjRangeInput m_SparThetaSlider;
     ToggleButton m_SparTrimToBBoxToggle;
+
+    //===== PolyBeam =====//
+    ColResizeBrowser* m_PolyBeamBrowser;
+    int m_PolyBeamSegSelect;            // Selected segment, -1 for none
+    string m_PolyBeamSelID;             // The PolyBeam the selection was made on
+
+    Choice m_PolyBeamFixPtChoice;
+    Choice m_PolyBeamCopyChoice;
+    vector < string > m_PolyBeamFixPtIDVec;
+
+    TriggerButton m_PolyBeamAppendButton;
+    TriggerButton m_PolyBeamInsertButton;
+    TriggerButton m_PolyBeamSetStartButton;
+    TriggerButton m_PolyBeamSetEndButton;
+    TriggerButton m_PolyBeamDelStartButton;
+    TriggerButton m_PolyBeamDelEndButton;
+    TriggerButton m_PolyBeamDelAllButton;
+
+    Choice m_PolyBeamSegPropChoice;
+    vector < string > m_PolyBeamPropIDVec;
+
+    StringOutput m_PolyBeamStatusOutput;
 
     //===== PolySpar =====//
     ColResizeBrowser* m_PolySparPointBrowser;
