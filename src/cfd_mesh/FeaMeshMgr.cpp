@@ -72,6 +72,7 @@ void FeaMeshMgrSingleton::CleanUp()
 
     m_SimplePropertyVec.clear();
     m_SimpleMaterialVec.clear();
+    m_PolyBeamElemVec.clear();
 
     m_IntersectComplete = false;
 }
@@ -333,6 +334,8 @@ void FeaMeshMgrSingleton::TransferFeaData()
         GetMeshPtr()->m_FeaPartPropertyIDVec.resize( GetMeshPtr()->m_NumFeaParts );
         GetMeshPtr()->m_FeaPartCapPropertyIDVec.resize( GetMeshPtr()->m_NumFeaParts );
         GetMeshPtr()->m_FeaPartNumChainsVec.resize( GetMeshPtr()->m_NumFeaParts );
+        GetMeshPtr()->m_FeaPartChainCapPropertyIDVec.assign( GetMeshPtr()->m_NumFeaParts, vector < string > () );
+        GetMeshPtr()->m_FeaPartChainCapPropertyIndexVec.assign( GetMeshPtr()->m_NumFeaParts, vector < int > () );
 
         for ( size_t i = 0; i < fea_part_vec.size(); i++ )
         {
@@ -347,6 +350,22 @@ void FeaMeshMgrSingleton::TransferFeaData()
             GetMeshPtr()->m_FeaPartPropertyIDVec[i] = fea_part_vec[i]->m_FeaPropertyID;
             GetMeshPtr()->m_FeaPartCapPropertyIDVec[i] = fea_part_vec[i]->m_CapFeaPropertyID;
             GetMeshPtr()->m_FeaPartNumChainsVec[i] = 0;
+
+            // A poly beam's chains are its segments, each with its own beam property.
+            FeaPolyBeam* pbeam = dynamic_cast < FeaPolyBeam* > ( fea_part_vec[i] );
+            if ( pbeam )
+            {
+                int nseg = pbeam->NumSegments();
+                GetMeshPtr()->m_FeaPartNumChainsVec[i] = nseg;
+                GetMeshPtr()->m_FeaPartChainCapPropertyIDVec[i].resize( nseg );
+                GetMeshPtr()->m_FeaPartChainCapPropertyIndexVec[i].resize( nseg );
+                for ( int iseg = 0; iseg < nseg; iseg++ )
+                {
+                    string pid = pbeam->GetSegment( iseg )->m_FeaPropertyID;
+                    GetMeshPtr()->m_FeaPartChainCapPropertyIDVec[i][iseg] = pid;
+                    GetMeshPtr()->m_FeaPartChainCapPropertyIndexVec[i][iseg] = vector_find_val( prop_id_vec, pid );
+                }
+            }
         }
     }
 }
@@ -489,7 +508,20 @@ bool FeaMeshMgrSingleton::CheckPropMat( vector < SimpleSubSurface > &ssvec, FeaM
 
         for ( size_t i = 0; i < mesh->m_FeaPartCapPropertyIndexVec.size(); i++ )
         {
-            if ( mesh->m_FeaPartCreateBeamElementsVec[i] )
+            if ( i < mesh->m_FeaPartChainCapPropertyIndexVec.size() && !mesh->m_FeaPartChainCapPropertyIndexVec[i].empty() )
+            {
+                // Chains with their own properties (poly beam segments) do not use the part's.
+                for ( size_t j = 0; j < mesh->m_FeaPartChainCapPropertyIndexVec[i].size(); j++ )
+                {
+                    if ( mesh->m_FeaPartChainCapPropertyIndexVec[i][j] == -1 )
+                    {
+                        snprintf( buf, sizeof( buf ), "Could not find beam property '%s' of %s segment %d\n", mesh->m_FeaPartChainCapPropertyIDVec[i][j].c_str(), mesh->m_FeaPartNameVec[i].c_str(), (int)j );
+                        addOutputText( string( buf ) );
+                        pass = false;
+                    }
+                }
+            }
+            else if ( mesh->m_FeaPartCreateBeamElementsVec[i] )
             {
                 if ( mesh->m_FeaPartCapPropertyIndexVec[ i ] == -1 )
                 {
@@ -599,6 +631,9 @@ void FeaMeshMgrSingleton::GenerateFeaMesh()
 
     addOutputText( "Add Structure Fix Points\n" );
     AddStructureFixPoints();
+
+    addOutputText( "Add Structure Poly Beams\n" );
+    AddStructurePolyBeams();
 
     addOutputText( "Add Structure Trim Planes\n" );
     AddStructureTrimPlanes();
@@ -1487,6 +1522,10 @@ void FeaMeshMgrSingleton::BuildFeaMesh()
     // first so a structure with no surface mesh still has its fixed-point nodes.
     AddFreeFixPointNodes();
 
+    // Poly beams do not lie on a surface; their elements are free of the surface mesh, and share
+    // nodes with it only where they meet (their end fixed points), which TagFeaNodes merges.
+    BuildPolyBeamElements();
+
     //==== Collect All Nodes and Tris ====//
     vector < vec2d > all_uw_vec;
     vector < int > uw_surf_ind_vec; // Vector of surface index for each UW point
@@ -1873,6 +1912,217 @@ void FeaMeshMgrSingleton::AddFreeFixPointNodes()
                 GetMeshPtr()->m_FeaOffBodyFixPointNodeVec.push_back( new FeaNode( fxpt.m_Pnt[j] ) );
             }
         }
+    }
+}
+
+// Lays out the beam elements of each poly beam.  Each segment is split into elements whose
+// lengths follow the structure's mesh density (the target length at each point, between the
+// minimum and maximum edge lengths), with stations forced at the segment ends and, for a half
+// mesh, where the segment crosses the symmetry plane.  Elements of a half mesh at y < 0 are left
+// out.  Trim parts never remove poly beam elements.
+void FeaMeshMgrSingleton::AddStructurePolyBeams()
+{
+    m_PolyBeamElemVec.clear();
+
+    FeaStructure* fea_struct = StructureMgr.GetFeaStruct( m_FeaStructID );
+
+    if ( !fea_struct || !GetMeshPtr() )
+    {
+        return;
+    }
+
+    double scale = GetMeshPtr()->m_LenScale;
+    SimpleGridDensity* gd = GetGridDensityPtr();
+
+    // The density is scaled up for quads (see TransferMeshSettings); beams follow the edge
+    // lengths asked for.
+    double lenfac = 1.0;
+    if ( GetMeshPtr()->m_StructSettings.m_ConvertToQuadsFlag )
+    {
+        lenfac = 1.0 / 2.536;
+    }
+    double baselen = gd->GetBaseLen() * lenfac;
+    double minlen = std::min( gd->m_MinLen * lenfac, baselen );
+    if ( minlen <= 0 )
+    {
+        minlen = 1e-3 * baselen;
+    }
+    bool half = GetMeshPtr()->m_StructSettings.m_HalfMeshFlag;
+
+    char buf[512];
+    vector < FeaPart* > fea_part_vec = fea_struct->GetFeaPartVec();
+
+    for ( int ipart = 0; ipart < (int)fea_part_vec.size(); ipart++ )
+    {
+        FeaPolyBeam* pbeam = dynamic_cast < FeaPolyBeam* > ( fea_part_vec[ipart] );
+        if ( !pbeam )
+        {
+            continue;
+        }
+
+        for ( int iseg = 0; iseg < pbeam->NumSegments(); iseg++ )
+        {
+            PolyBeamSegment* seg = pbeam->GetSegment( iseg );
+            vec3d p0, p1;
+            if ( !seg || !pbeam->GetSegmentEnds( iseg, scale, p0, p1 ) )
+            {
+                snprintf( buf, sizeof( buf ), "Warning: %s segment %d has a missing end point and is not meshed.\n", pbeam->GetName().c_str(), iseg );
+                addOutputText( string( buf ) );
+                continue;
+            }
+
+            double len = dist( p0, p1 );
+            if ( len < FLT_EPSILON )
+            {
+                snprintf( buf, sizeof( buf ), "Warning: %s segment %d has zero length and is not meshed.\n", pbeam->GetName().c_str(), iseg );
+                addOutputText( string( buf ) );
+                continue;
+            }
+            vec3d dir = ( p1 - p0 ) / len;
+
+            // Forced stations.
+            vector < double > tforce;
+            tforce.push_back( 0.0 );
+            tforce.push_back( 1.0 );
+            if ( half && p0.y() * p1.y() < 0 )
+            {
+                tforce.push_back( p0.y() / ( p0.y() - p1.y() ) );
+            }
+            std::sort( tforce.begin(), tforce.end() );
+
+            // Equidistribute 1/h between each pair of forced stations.
+            vector < double > tvec;
+            tvec.push_back( 0.0 );
+            for ( size_t k = 1; k < tforce.size(); k++ )
+            {
+                double ta = tforce[k - 1];
+                double tb = tforce[k];
+                double sublen = ( tb - ta ) * len;
+                if ( sublen < FLT_EPSILON )
+                {
+                    continue;
+                }
+
+                int nsamp = std::max( 2, std::min( 1000, (int)ceil( 2.0 * sublen / minlen ) ) );
+                vector < double > cum( nsamp + 1, 0.0 );
+                double hprev = 0;
+                for ( int m = 0; m <= nsamp; m++ )
+                {
+                    vec3d pos = p0 + ( p1 - p0 ) * ( ta + ( tb - ta ) * m / (double)nsamp );
+                    double h = gd->GetTargetLen( pos ) * lenfac;
+                    h = std::max( minlen, std::min( baselen, h ) );
+                    if ( m > 0 )
+                    {
+                        cum[m] = cum[m - 1] + 0.5 * ( 1.0 / hprev + 1.0 / h ) * sublen / nsamp;
+                    }
+                    hprev = h;
+                }
+
+                int nel = std::max( 1, (int)std::lround( cum[nsamp] ) );
+                int m = 0;
+                for ( int e = 1; e < nel; e++ )
+                {
+                    double target = cum[nsamp] * e / nel;
+                    while ( m < nsamp && cum[m + 1] < target )
+                    {
+                        m++;
+                    }
+                    double f = ( target - cum[m] ) / std::max( cum[m + 1] - cum[m], 1e-300 );
+                    tvec.push_back( ta + ( tb - ta ) * ( m + f ) / nsamp );
+                }
+                tvec.push_back( tb );
+            }
+
+            // The orientation vector at a station; when it is undefined or along the beam, the
+            // global axis farthest from the beam is used so the element can still be written.
+            bool warned = false;
+            auto station_norm = [&]( double t )
+            {
+                vec3d n;
+                if ( !pbeam->CompSegNormal( iseg, t, n ) )
+                {
+                    double ax = std::abs( dir.x() ), ay = std::abs( dir.y() ), az = std::abs( dir.z() );
+                    if ( ax <= ay && ax <= az )
+                    {
+                        n = vec3d( 1, 0, 0 );
+                    }
+                    else if ( ay <= az )
+                    {
+                        n = vec3d( 0, 1, 0 );
+                    }
+                    else
+                    {
+                        n = vec3d( 0, 0, 1 );
+                    }
+                    if ( !warned )
+                    {
+                        warned = true;
+                        snprintf( buf, sizeof( buf ), "Warning: %s segment %d orientation is undefined or along the beam; using global axis (%g, %g, %g).\n",
+                                  pbeam->GetName().c_str(), iseg, n.x(), n.y(), n.z() );
+                        addOutputText( string( buf ) );
+                    }
+                }
+                return n;
+            };
+
+            double ytol = 1e-9 * std::max( 1.0, len );
+            int nel = (int)tvec.size() - 1;
+            for ( int e = 0; e < nel; e++ )
+            {
+                PolyBeamElemDef def;
+                def.m_P0 = p0 + ( p1 - p0 ) * tvec[e];
+                def.m_P1 = p0 + ( p1 - p0 ) * tvec[e + 1];
+                if ( e == 0 )
+                {
+                    def.m_P0 = p0;
+                }
+                if ( e == nel - 1 )
+                {
+                    def.m_P1 = p1;
+                }
+
+                if ( half && 0.5 * ( def.m_P0.y() + def.m_P1.y() ) < -ytol )
+                {
+                    continue;
+                }
+
+                def.m_N0 = station_norm( tvec[e] );
+                def.m_N1 = station_norm( tvec[e + 1] );
+                def.m_PartIndex = ipart;
+                def.m_SegIndex = iseg;
+                def.m_PinA = ( e == 0 ) ? seg->m_PinA() : 0;
+                def.m_PinB = ( e == nel - 1 ) ? seg->m_PinB() : 0;
+                m_PolyBeamElemVec.push_back( def );
+            }
+        }
+    }
+}
+
+// Makes the beam elements laid out by AddStructurePolyBeams.  Each segment is its own chain, so
+// it is written with its own beam property and element set.
+void FeaMeshMgrSingleton::BuildPolyBeamElements()
+{
+    bool pins = false;
+    for ( size_t i = 0; i < m_PolyBeamElemVec.size(); i++ )
+    {
+        PolyBeamElemDef &def = m_PolyBeamElemVec[i];
+
+        FeaBeam* beam = new FeaBeam;
+        beam->Create( def.m_P0, def.m_P1, def.m_N0, def.m_N1 );
+        beam->SetFeaPartIndex( def.m_PartIndex );
+        beam->SetFeaPartSurfNum( 0 );
+        beam->SetChainIndex( def.m_SegIndex );
+        beam->m_PinA = def.m_PinA;
+        beam->m_PinB = def.m_PinB;
+        pins = pins || def.m_PinA > 0 || def.m_PinB > 0;
+
+        GetMeshPtr()->m_FeaElementVec.push_back( beam );
+        GetMeshPtr()->m_NumBeams++;
+    }
+
+    if ( pins )
+    {
+        addOutputText( "Note: poly beam pin flags are written to NASTRAN (CBAR PA/PB) only; CalculiX beams have no end releases.\n" );
     }
 }
 

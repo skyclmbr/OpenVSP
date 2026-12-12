@@ -209,6 +209,14 @@ public:
     vector < string > m_FeaPartPropertyIDVec;
     vector < string > m_FeaPartCapPropertyIDVec;
 
+    // Beam property of each chain of a part whose chains have properties of their own (a poly
+    // beam's segments).  Empty for other parts, whose chains all use the part's cap property.
+    vector < vector < string > > m_FeaPartChainCapPropertyIDVec;
+    vector < vector < int > > m_FeaPartChainCapPropertyIndexVec;
+
+    // The beam property index of chain ichain of part ipart.
+    int GetChainCapPropertyIndex( int ipart, int ichain );
+
     unsigned long long int m_NumNodes;
     unsigned long long int m_NumEls;
     unsigned long long int m_NumTris;

@@ -132,6 +132,8 @@ public:
     virtual void CheckFixPointIntersects() override;
     virtual void BuildFeaMesh();
     virtual void AddFreeFixPointNodes();
+    virtual void AddStructurePolyBeams();
+    virtual void BuildPolyBeamElements();
     FeaElement* BuildFeaShellElement( int i, vector < SimpFace > &all_face_vec, const vector < int > &tri_surf_ind_vec, vector < vec3d > &node_vec, const vector < vec2d > &new_uw_vec, const vector < int > &new_uw_surf_ind_vec, bool highorder );
     virtual void CheckSubSurfBorderIntersect();
     virtual void CheckDuplicateSSIntersects();
@@ -279,6 +281,19 @@ protected:
 
 
     SimpleAssemblySettings m_AssemblySettings;
+
+    // One beam element of a poly beam, laid out by AddStructurePolyBeams before the surfaces are
+    // meshed and turned into an element by BuildPolyBeamElements.
+    struct PolyBeamElemDef
+    {
+        vec3d m_P0, m_P1;
+        vec3d m_N0, m_N1;
+        int m_PartIndex;
+        int m_SegIndex;
+        int m_PinA;
+        int m_PinB;
+    };
+    vector < PolyBeamElemDef > m_PolyBeamElemVec;
 };
 
 #define FeaMeshMgr FeaMeshMgrSingleton::getInstance()

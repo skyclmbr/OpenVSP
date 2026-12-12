@@ -5249,6 +5249,7 @@ void FeaPartTrim::FetchTrimPlanes( vector < vector < vec3d > > &pt, vector < vec
                      parent_part->GetType() != vsp::FEA_RIB_ARRAY &&
                      parent_part->GetType() != vsp::FEA_SLICE_ARRAY &&
                      parent_part->GetType() != vsp::FEA_POLY_SPAR &&
+                     parent_part->GetType() != vsp::FEA_POLY_BEAM &&
                      parent_part->GetType() != vsp::FEA_SKIN )
                 {
                     nplanar++;
@@ -5285,6 +5286,7 @@ void FeaPartTrim::FetchTrimPlanes( vector < vector < vec3d > > &pt, vector < vec
                      parent_part->GetType() != vsp::FEA_RIB_ARRAY &&
                      parent_part->GetType() != vsp::FEA_SLICE_ARRAY &&
                      parent_part->GetType() != vsp::FEA_POLY_SPAR &&
+                     parent_part->GetType() != vsp::FEA_POLY_BEAM &&
                      parent_part->GetType() != vsp::FEA_SKIN )
                 {
                     const VspSurf &s = parent_surf_vec[isurf_idx];

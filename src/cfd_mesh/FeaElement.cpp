@@ -588,6 +588,29 @@ void FeaBeam::AppendNASTRAN( string &out, int id, int property_index, long long 
     AppendNas( out, m_Norm0.y() );
     out += ',';
     AppendNas( out, m_Norm0.z() );
+
+    if ( m_PinA > 0 || m_PinB > 0 )
+    {
+        // OFFT left blank, then PA and PB on the continuation line.
+        out += ",        \n        ,";
+        if ( m_PinA > 0 )
+        {
+            AppendIntW( out, m_PinA, 8 );
+        }
+        else
+        {
+            out += "        ";
+        }
+        out += ',';
+        if ( m_PinB > 0 )
+        {
+            AppendIntW( out, m_PinB, 8 );
+        }
+        else
+        {
+            out += "        ";
+        }
+    }
     out += '\n';
 }
 

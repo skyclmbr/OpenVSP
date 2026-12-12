@@ -617,6 +617,12 @@ public:
         return false;
     }
 
+    // A poly beam has no surface, but its beam elements are written as one group (surface 0).
+    virtual int NumFeaPartSurfs()
+    {
+        return 1;
+    }
+
     //==== Chain editing ====//
     int NumPoints() const                   { return ( int )m_PointVec.size(); }
     int NumSegments() const                 { return m_PointVec.size() > 1 ? ( int )m_PointVec.size() - 1 : 0; }

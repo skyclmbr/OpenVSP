@@ -127,6 +127,8 @@ void FeaMesh::Cleanup()
     m_FeaPartCreateBeamElementsVec.clear();
     m_FeaPartPropertyIndexVec.clear();
     m_FeaPartCapPropertyIndexVec.clear();
+    m_FeaPartChainCapPropertyIDVec.clear();
+    m_FeaPartChainCapPropertyIndexVec.clear();
     m_FeaPartNumChainsVec.clear();
     m_FeaSubSurfNumChainsVec.clear();
 
@@ -951,12 +953,36 @@ void FeaMesh::OnlyTagNodes( long long int tag, const vector < vector < int > > &
     std::merge( single.begin(), single.end(), untagged_nodes.begin(), untagged_nodes.end(), nodes.begin() );
 }
 
+int FeaMesh::GetChainCapPropertyIndex( int ipart, int ichain )
+{
+    if ( ipart >= 0 && ipart < (int)m_FeaPartChainCapPropertyIndexVec.size() &&
+         ichain >= 0 && ichain < (int)m_FeaPartChainCapPropertyIndexVec[ipart].size() )
+    {
+        return m_FeaPartChainCapPropertyIndexVec[ipart][ichain];
+    }
+    if ( ipart >= 0 && ipart < (int)m_FeaPartCapPropertyIndexVec.size() )
+    {
+        return m_FeaPartCapPropertyIndexVec[ipart];
+    }
+    return -1;
+}
+
 void FeaMesh::IndexFeaProperties( const vector < string > & prop_id_vec )
 {
     for ( size_t i = 0; i < m_FeaPartPropertyIndexVec.size(); i++ )
     {
         m_FeaPartPropertyIndexVec[i] = vector_find_val( prop_id_vec, m_FeaPartPropertyIDVec[i] );
         m_FeaPartCapPropertyIndexVec[i] = vector_find_val( prop_id_vec, m_FeaPartCapPropertyIDVec[i] );
+    }
+
+    m_FeaPartChainCapPropertyIndexVec.resize( m_FeaPartChainCapPropertyIDVec.size() );
+    for ( size_t i = 0; i < m_FeaPartChainCapPropertyIDVec.size(); i++ )
+    {
+        m_FeaPartChainCapPropertyIndexVec[i].resize( m_FeaPartChainCapPropertyIDVec[i].size() );
+        for ( size_t j = 0; j < m_FeaPartChainCapPropertyIDVec[i].size(); j++ )
+        {
+            m_FeaPartChainCapPropertyIndexVec[i][j] = vector_find_val( prop_id_vec, m_FeaPartChainCapPropertyIDVec[i][j] );
+        }
     }
 
     for ( size_t i = 0; i < m_SimpleSubSurfaceVec.size(); i++ )
@@ -1603,6 +1629,7 @@ void FeaMesh::WriteNASTRANElements( FILE* dat_fp, FILE* bdf_fp, FILE* nkey_fp, i
 
                 for ( int ichain = 0; ichain < m_FeaPartNumChainsVec[ i ]; ichain++ )
                 {
+                    int chain_cap_property_id = GetChainCapPropertyIndex( i, ichain );
 
                     beam_elem_id_vec.clear();
 
@@ -1628,12 +1655,12 @@ void FeaMesh::WriteNASTRANElements( FILE* dat_fp, FILE* bdf_fp, FILE* nkey_fp, i
 
                             sel.push_back( j );
                             beam_elem_id_vec.push_back( elem_id );
-                            FeaMeshMgr.MarkPropMatUsed( cap_property_id );
+                            FeaMeshMgr.MarkPropMatUsed( chain_cap_property_id );
 
                             elem_id++;
                         }
                     }
-                    WriteNASTRANElementList( bdf_fp, sel, elem_id - (int)sel.size(), cap_property_id, noffset, eoffset );
+                    WriteNASTRANElementList( bdf_fp, sel, elem_id - (int)sel.size(), chain_cap_property_id, noffset, eoffset );
                     sel.clear();
 
                     // Write beam element set
@@ -2419,18 +2446,18 @@ void FeaMesh::WriteCalculixProperties( FILE* fp )
 
                     if ( m_FeaPartCreateBeamElementsVec[i] )
                     {
-                        FeaMeshMgr.MarkPropMatUsed( cap_property_id );
-
                         vector < vector < int > > surf_chains;
                         SplitByChain( surf_list, m_FeaPartNumChainsVec[i], surf_chains );
 
                         for ( int ichain = 0; ichain < m_FeaPartNumChainsVec[i]; ichain++ )
                         {
                             const vector < int > & chain_list = ListAt( surf_chains, ichain );
+                            int chain_cap_property_id = GetChainCapPropertyIndex( i, ichain );
+                            FeaMeshMgr.MarkPropMatUsed( chain_cap_property_id );
 
                             fprintf( fp, "\n" );
                             snprintf( str, sizeof( str ), "EB%s_%s_%d_%d_CAP", m_FeaPartNameVec[i].c_str(), m_StructName.c_str(), isurf, ichain );
-                            FeaMeshMgr.GetSimplePropertyVec()[cap_property_id].WriteCalculix( fp, str, "" );
+                            FeaMeshMgr.GetSimplePropertyVec()[chain_cap_property_id].WriteCalculix( fp, str, "" );
 
                             if ( !m_StructSettings.m_BeamPerElementNormal )
                             {
@@ -2796,7 +2823,7 @@ void FeaMesh::ComputeWriteMass( FILE* fp )
                     }
                     else if ( m_FeaElementVec[j]->GetFeaPartIndex() == i && m_FeaElementVec[j]->GetFeaSSIndex() < 0 && m_FeaElementVec[j]->GetElementType() == FeaElement::FEA_BEAM )
                     {
-                        beam_mass += m_FeaElementVec[j]->ComputeMass( cap_property_id );
+                        beam_mass += m_FeaElementVec[j]->ComputeMass( GetChainCapPropertyIndex( i, m_FeaElementVec[j]->GetChainIndex() ) );
                     }
                 }
 

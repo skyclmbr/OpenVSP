@@ -169,7 +169,7 @@ public:
 class FeaBeam : public FeaElement
 {
 public:
-    FeaBeam()    { m_ElementIndex = -1; };
+    FeaBeam()    { m_ElementIndex = -1; m_PinA = 0; m_PinB = 0; };
     virtual ~FeaBeam()    {};
 
     virtual void Create( vec3d &p0, vec3d &p1, vec3d &norm0, vec3d &norm1 );
@@ -183,6 +183,10 @@ public:
 
     vec3d m_Norm0; // Vector from end point in the displacement coordinate system at the end point
     vec3d m_Norm1;
+
+    // CBAR pin flags (PA, PB): the DOFs, as digits 1-6, released at each end.  0 for none.
+    int m_PinA;
+    int m_PinB;
 
 private:
 
