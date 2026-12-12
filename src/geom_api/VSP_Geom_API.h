@@ -21338,6 +21338,52 @@ extern std::string GetFeaPolySparPtNameByID( const std::string & pspar_id, const
 */
 /*!
     Get the number of points in an FEA Poly Beam chain. A chain of N points has N - 1 segments.
+    \forcpponly
+    \code{.cpp}
+    string pod_id = AddGeom( "POD" );
+    int struct_ind = AddFeaStruct( pod_id );
+
+    // Two fixed points at global XYZ locations, and a Poly Beam between them
+    string fp0 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT );
+    SetParmVal( FindParm( fp0, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ );
+    string fp1 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT );
+    SetParmVal( FindParm( fp1, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ );
+    SetParmVal( FindParm( fp1, "AbsX", "FeaFixPoint" ), 4.0 );
+
+    string pbeam_id = AddFeaPart( pod_id, struct_ind, FEA_POLY_BEAM );
+    AppendFeaPolyBeamPt( pbeam_id, fp0, 0 );
+    AppendFeaPolyBeamPt( pbeam_id, fp1, 0 );
+
+    // Two points make one segment
+    if ( !( GetFeaPolyBeamNumPt( pbeam_id ) == 2 ) )
+    {
+        Print( "Error: GetFeaPolyBeamNumPt" );
+        __failure++;
+    }
+    \endcode
+    \endforcpponly
+    \beginPythonOnly
+    \code{.py}
+    pod_id = AddGeom( "POD" )
+    struct_ind = AddFeaStruct( pod_id )
+
+    # Two fixed points at global XYZ locations, and a Poly Beam between them
+    fp0 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT )
+    SetParmVal( FindParm( fp0, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ )
+    fp1 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT )
+    SetParmVal( FindParm( fp1, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ )
+    SetParmVal( FindParm( fp1, "AbsX", "FeaFixPoint" ), 4.0 )
+
+    pbeam_id = AddFeaPart( pod_id, struct_ind, FEA_POLY_BEAM )
+    AppendFeaPolyBeamPt( pbeam_id, fp0, 0 )
+    AppendFeaPolyBeamPt( pbeam_id, fp1, 0 )
+
+    # Two points make one segment
+    assert GetFeaPolyBeamNumPt( pbeam_id ) == 2, "Error: GetFeaPolyBeamNumPt"
+
+    \endcode
+    \endPythonOnly
+    \sa AppendFeaPolyBeamPt, InsertFeaPolyBeamPt, DelFeaPolyBeamPt, SetFeaPolyBeamPt, GetFeaPolyBeamSegID
     \param [in] pbeam_id string FEA Poly Beam part ID
     \return int Number of points
 */
@@ -21349,6 +21395,52 @@ extern int GetFeaPolyBeamNumPt( const std::string & pbeam_id );
 */
 /*!
     Add a point at the end of an FEA Poly Beam chain and return its ID. From the second point on, this adds a segment, which takes the settings of the segment before it.
+    \forcpponly
+    \code{.cpp}
+    string pod_id = AddGeom( "POD" );
+    int struct_ind = AddFeaStruct( pod_id );
+
+    // Two fixed points at global XYZ locations, and a Poly Beam between them
+    string fp0 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT );
+    SetParmVal( FindParm( fp0, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ );
+    string fp1 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT );
+    SetParmVal( FindParm( fp1, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ );
+    SetParmVal( FindParm( fp1, "AbsX", "FeaFixPoint" ), 4.0 );
+
+    string pbeam_id = AddFeaPart( pod_id, struct_ind, FEA_POLY_BEAM );
+
+    string pt_id = AppendFeaPolyBeamPt( pbeam_id, fp0, 0 );
+    AppendFeaPolyBeamPt( pbeam_id, fp1, 0 );
+
+    if ( !( pt_id != "" && GetFeaPolyBeamPtFixPtID( pbeam_id, 1 ) == fp1 ) )
+    {
+        Print( "Error: AppendFeaPolyBeamPt" );
+        __failure++;
+    }
+    \endcode
+    \endforcpponly
+    \beginPythonOnly
+    \code{.py}
+    pod_id = AddGeom( "POD" )
+    struct_ind = AddFeaStruct( pod_id )
+
+    # Two fixed points at global XYZ locations, and a Poly Beam between them
+    fp0 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT )
+    SetParmVal( FindParm( fp0, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ )
+    fp1 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT )
+    SetParmVal( FindParm( fp1, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ )
+    SetParmVal( FindParm( fp1, "AbsX", "FeaFixPoint" ), 4.0 )
+
+    pbeam_id = AddFeaPart( pod_id, struct_ind, FEA_POLY_BEAM )
+
+    pt_id = AppendFeaPolyBeamPt( pbeam_id, fp0, 0 )
+    AppendFeaPolyBeamPt( pbeam_id, fp1, 0 )
+
+    assert pt_id != "" and GetFeaPolyBeamPtFixPtID( pbeam_id, 1 ) == fp1, "Error: AppendFeaPolyBeamPt"
+
+    \endcode
+    \endPythonOnly
+    \sa AppendFeaPolyBeamPt, InsertFeaPolyBeamPt, DelFeaPolyBeamPt, SetFeaPolyBeamPt, GetFeaPolyBeamSegID
     \param [in] pbeam_id string FEA Poly Beam part ID
     \param [in] fixpt_id string ID of the FEA Fixed Point the point uses
     \param [in] surf_index int Symmetric copy of the fixed point to use (0 for the main copy)
@@ -21362,6 +21454,64 @@ extern std::string AppendFeaPolyBeamPt( const std::string & pbeam_id, const std:
 */
 /*!
     Split a segment of an FEA Poly Beam with a new point. The first half keeps the segment; the second half is a new segment with the same settings.
+    \forcpponly
+    \code{.cpp}
+    string pod_id = AddGeom( "POD" );
+    int struct_ind = AddFeaStruct( pod_id );
+
+    // Two fixed points at global XYZ locations, and a Poly Beam between them
+    string fp0 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT );
+    SetParmVal( FindParm( fp0, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ );
+    string fp1 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT );
+    SetParmVal( FindParm( fp1, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ );
+    SetParmVal( FindParm( fp1, "AbsX", "FeaFixPoint" ), 4.0 );
+
+    string pbeam_id = AddFeaPart( pod_id, struct_ind, FEA_POLY_BEAM );
+    AppendFeaPolyBeamPt( pbeam_id, fp0, 0 );
+    AppendFeaPolyBeamPt( pbeam_id, fp1, 0 );
+    string fp2 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT );
+    SetParmVal( FindParm( fp2, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ );
+    SetParmVal( FindParm( fp2, "AbsX", "FeaFixPoint" ), 2.0 );
+    SetParmVal( FindParm( fp2, "AbsY", "FeaFixPoint" ), 1.0 );
+
+    // Split segment 0 with fp2; the new point is point 1
+    InsertFeaPolyBeamPt( pbeam_id, 0, fp2, 0 );
+
+    if ( !( GetFeaPolyBeamNumPt( pbeam_id ) == 3 && GetFeaPolyBeamPtFixPtID( pbeam_id, 1 ) == fp2 ) )
+    {
+        Print( "Error: InsertFeaPolyBeamPt" );
+        __failure++;
+    }
+    \endcode
+    \endforcpponly
+    \beginPythonOnly
+    \code{.py}
+    pod_id = AddGeom( "POD" )
+    struct_ind = AddFeaStruct( pod_id )
+
+    # Two fixed points at global XYZ locations, and a Poly Beam between them
+    fp0 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT )
+    SetParmVal( FindParm( fp0, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ )
+    fp1 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT )
+    SetParmVal( FindParm( fp1, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ )
+    SetParmVal( FindParm( fp1, "AbsX", "FeaFixPoint" ), 4.0 )
+
+    pbeam_id = AddFeaPart( pod_id, struct_ind, FEA_POLY_BEAM )
+    AppendFeaPolyBeamPt( pbeam_id, fp0, 0 )
+    AppendFeaPolyBeamPt( pbeam_id, fp1, 0 )
+    fp2 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT )
+    SetParmVal( FindParm( fp2, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ )
+    SetParmVal( FindParm( fp2, "AbsX", "FeaFixPoint" ), 2.0 )
+    SetParmVal( FindParm( fp2, "AbsY", "FeaFixPoint" ), 1.0 )
+
+    # Split segment 0 with fp2; the new point is point 1
+    InsertFeaPolyBeamPt( pbeam_id, 0, fp2, 0 )
+
+    assert GetFeaPolyBeamNumPt( pbeam_id ) == 3 and GetFeaPolyBeamPtFixPtID( pbeam_id, 1 ) == fp2, "Error: InsertFeaPolyBeamPt"
+
+    \endcode
+    \endPythonOnly
+    \sa AppendFeaPolyBeamPt, InsertFeaPolyBeamPt, DelFeaPolyBeamPt, SetFeaPolyBeamPt, GetFeaPolyBeamSegID
     \param [in] pbeam_id string FEA Poly Beam part ID
     \param [in] seg_index int Index of the segment to split
     \param [in] fixpt_id string ID of the FEA Fixed Point the new point uses
@@ -21376,6 +21526,66 @@ extern std::string InsertFeaPolyBeamPt( const std::string & pbeam_id, int seg_in
 */
 /*!
     Delete a point of an FEA Poly Beam. An end point takes its one segment with it. An inner point joins its two segments into one, which keeps the settings of the segment before the point.
+    \forcpponly
+    \code{.cpp}
+    string pod_id = AddGeom( "POD" );
+    int struct_ind = AddFeaStruct( pod_id );
+
+    // Two fixed points at global XYZ locations, and a Poly Beam between them
+    string fp0 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT );
+    SetParmVal( FindParm( fp0, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ );
+    string fp1 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT );
+    SetParmVal( FindParm( fp1, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ );
+    SetParmVal( FindParm( fp1, "AbsX", "FeaFixPoint" ), 4.0 );
+
+    string pbeam_id = AddFeaPart( pod_id, struct_ind, FEA_POLY_BEAM );
+    AppendFeaPolyBeamPt( pbeam_id, fp0, 0 );
+    AppendFeaPolyBeamPt( pbeam_id, fp1, 0 );
+    string fp2 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT );
+    SetParmVal( FindParm( fp2, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ );
+    SetParmVal( FindParm( fp2, "AbsX", "FeaFixPoint" ), 2.0 );
+    SetParmVal( FindParm( fp2, "AbsY", "FeaFixPoint" ), 1.0 );
+    AppendFeaPolyBeamPt( pbeam_id, fp2, 0 );
+
+    // Delete the middle point; its two segments join into one
+    DelFeaPolyBeamPt( pbeam_id, 1 );
+
+    if ( !( GetFeaPolyBeamNumPt( pbeam_id ) == 2 && GetFeaPolyBeamPtFixPtID( pbeam_id, 1 ) == fp2 ) )
+    {
+        Print( "Error: DelFeaPolyBeamPt" );
+        __failure++;
+    }
+    \endcode
+    \endforcpponly
+    \beginPythonOnly
+    \code{.py}
+    pod_id = AddGeom( "POD" )
+    struct_ind = AddFeaStruct( pod_id )
+
+    # Two fixed points at global XYZ locations, and a Poly Beam between them
+    fp0 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT )
+    SetParmVal( FindParm( fp0, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ )
+    fp1 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT )
+    SetParmVal( FindParm( fp1, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ )
+    SetParmVal( FindParm( fp1, "AbsX", "FeaFixPoint" ), 4.0 )
+
+    pbeam_id = AddFeaPart( pod_id, struct_ind, FEA_POLY_BEAM )
+    AppendFeaPolyBeamPt( pbeam_id, fp0, 0 )
+    AppendFeaPolyBeamPt( pbeam_id, fp1, 0 )
+    fp2 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT )
+    SetParmVal( FindParm( fp2, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ )
+    SetParmVal( FindParm( fp2, "AbsX", "FeaFixPoint" ), 2.0 )
+    SetParmVal( FindParm( fp2, "AbsY", "FeaFixPoint" ), 1.0 )
+    AppendFeaPolyBeamPt( pbeam_id, fp2, 0 )
+
+    # Delete the middle point; its two segments join into one
+    DelFeaPolyBeamPt( pbeam_id, 1 )
+
+    assert GetFeaPolyBeamNumPt( pbeam_id ) == 2 and GetFeaPolyBeamPtFixPtID( pbeam_id, 1 ) == fp2, "Error: DelFeaPolyBeamPt"
+
+    \endcode
+    \endPythonOnly
+    \sa AppendFeaPolyBeamPt, InsertFeaPolyBeamPt, DelFeaPolyBeamPt, SetFeaPolyBeamPt, GetFeaPolyBeamSegID
     \param [in] pbeam_id string FEA Poly Beam part ID
     \param [in] pt_index int Index of the point
 */
@@ -21387,6 +21597,64 @@ extern void DelFeaPolyBeamPt( const std::string & pbeam_id, int pt_index );
 */
 /*!
     Set the FEA Fixed Point (and its symmetric copy) used by a point of an FEA Poly Beam.
+    \forcpponly
+    \code{.cpp}
+    string pod_id = AddGeom( "POD" );
+    int struct_ind = AddFeaStruct( pod_id );
+
+    // Two fixed points at global XYZ locations, and a Poly Beam between them
+    string fp0 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT );
+    SetParmVal( FindParm( fp0, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ );
+    string fp1 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT );
+    SetParmVal( FindParm( fp1, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ );
+    SetParmVal( FindParm( fp1, "AbsX", "FeaFixPoint" ), 4.0 );
+
+    string pbeam_id = AddFeaPart( pod_id, struct_ind, FEA_POLY_BEAM );
+    AppendFeaPolyBeamPt( pbeam_id, fp0, 0 );
+    AppendFeaPolyBeamPt( pbeam_id, fp1, 0 );
+    string fp2 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT );
+    SetParmVal( FindParm( fp2, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ );
+    SetParmVal( FindParm( fp2, "AbsX", "FeaFixPoint" ), 2.0 );
+    SetParmVal( FindParm( fp2, "AbsY", "FeaFixPoint" ), 1.0 );
+
+    // Move the end of the beam to fp2
+    SetFeaPolyBeamPt( pbeam_id, 1, fp2, 0 );
+
+    if ( !( GetFeaPolyBeamPtFixPtID( pbeam_id, 1 ) == fp2 ) )
+    {
+        Print( "Error: SetFeaPolyBeamPt" );
+        __failure++;
+    }
+    \endcode
+    \endforcpponly
+    \beginPythonOnly
+    \code{.py}
+    pod_id = AddGeom( "POD" )
+    struct_ind = AddFeaStruct( pod_id )
+
+    # Two fixed points at global XYZ locations, and a Poly Beam between them
+    fp0 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT )
+    SetParmVal( FindParm( fp0, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ )
+    fp1 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT )
+    SetParmVal( FindParm( fp1, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ )
+    SetParmVal( FindParm( fp1, "AbsX", "FeaFixPoint" ), 4.0 )
+
+    pbeam_id = AddFeaPart( pod_id, struct_ind, FEA_POLY_BEAM )
+    AppendFeaPolyBeamPt( pbeam_id, fp0, 0 )
+    AppendFeaPolyBeamPt( pbeam_id, fp1, 0 )
+    fp2 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT )
+    SetParmVal( FindParm( fp2, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ )
+    SetParmVal( FindParm( fp2, "AbsX", "FeaFixPoint" ), 2.0 )
+    SetParmVal( FindParm( fp2, "AbsY", "FeaFixPoint" ), 1.0 )
+
+    # Move the end of the beam to fp2
+    SetFeaPolyBeamPt( pbeam_id, 1, fp2, 0 )
+
+    assert GetFeaPolyBeamPtFixPtID( pbeam_id, 1 ) == fp2, "Error: SetFeaPolyBeamPt"
+
+    \endcode
+    \endPythonOnly
+    \sa AppendFeaPolyBeamPt, InsertFeaPolyBeamPt, DelFeaPolyBeamPt, SetFeaPolyBeamPt, GetFeaPolyBeamSegID
     \param [in] pbeam_id string FEA Poly Beam part ID
     \param [in] pt_index int Index of the point
     \param [in] fixpt_id string ID of the FEA Fixed Point
@@ -21400,6 +21668,50 @@ extern void SetFeaPolyBeamPt( const std::string & pbeam_id, int pt_index, const 
 */
 /*!
     Get the ID of the FEA Fixed Point used by a point of an FEA Poly Beam.
+    \forcpponly
+    \code{.cpp}
+    string pod_id = AddGeom( "POD" );
+    int struct_ind = AddFeaStruct( pod_id );
+
+    // Two fixed points at global XYZ locations, and a Poly Beam between them
+    string fp0 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT );
+    SetParmVal( FindParm( fp0, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ );
+    string fp1 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT );
+    SetParmVal( FindParm( fp1, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ );
+    SetParmVal( FindParm( fp1, "AbsX", "FeaFixPoint" ), 4.0 );
+
+    string pbeam_id = AddFeaPart( pod_id, struct_ind, FEA_POLY_BEAM );
+    AppendFeaPolyBeamPt( pbeam_id, fp0, 0 );
+    AppendFeaPolyBeamPt( pbeam_id, fp1, 0 );
+
+    if ( !( GetFeaPolyBeamPtFixPtID( pbeam_id, 0 ) == fp0 ) )
+    {
+        Print( "Error: GetFeaPolyBeamPtFixPtID" );
+        __failure++;
+    }
+    \endcode
+    \endforcpponly
+    \beginPythonOnly
+    \code{.py}
+    pod_id = AddGeom( "POD" )
+    struct_ind = AddFeaStruct( pod_id )
+
+    # Two fixed points at global XYZ locations, and a Poly Beam between them
+    fp0 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT )
+    SetParmVal( FindParm( fp0, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ )
+    fp1 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT )
+    SetParmVal( FindParm( fp1, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ )
+    SetParmVal( FindParm( fp1, "AbsX", "FeaFixPoint" ), 4.0 )
+
+    pbeam_id = AddFeaPart( pod_id, struct_ind, FEA_POLY_BEAM )
+    AppendFeaPolyBeamPt( pbeam_id, fp0, 0 )
+    AppendFeaPolyBeamPt( pbeam_id, fp1, 0 )
+
+    assert GetFeaPolyBeamPtFixPtID( pbeam_id, 0 ) == fp0, "Error: GetFeaPolyBeamPtFixPtID"
+
+    \endcode
+    \endPythonOnly
+    \sa AppendFeaPolyBeamPt, InsertFeaPolyBeamPt, DelFeaPolyBeamPt, SetFeaPolyBeamPt, GetFeaPolyBeamSegID
     \param [in] pbeam_id string FEA Poly Beam part ID
     \param [in] pt_index int Index of the point
     \return string ID of the fixed point
@@ -21412,6 +21724,58 @@ extern std::string GetFeaPolyBeamPtFixPtID( const std::string & pbeam_id, int pt
 */
 /*!
     Get the ID of a segment of an FEA Poly Beam. The ID is a ParmContainer ID that can be used with FindParm to reach the segment's orientation and pin flag parameters (group PolyBeamSegment).
+    \forcpponly
+    \code{.cpp}
+    string pod_id = AddGeom( "POD" );
+    int struct_ind = AddFeaStruct( pod_id );
+
+    // Two fixed points at global XYZ locations, and a Poly Beam between them
+    string fp0 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT );
+    SetParmVal( FindParm( fp0, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ );
+    string fp1 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT );
+    SetParmVal( FindParm( fp1, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ );
+    SetParmVal( FindParm( fp1, "AbsX", "FeaFixPoint" ), 4.0 );
+
+    string pbeam_id = AddFeaPart( pod_id, struct_ind, FEA_POLY_BEAM );
+    AppendFeaPolyBeamPt( pbeam_id, fp0, 0 );
+    AppendFeaPolyBeamPt( pbeam_id, fp1, 0 );
+
+    // Release rotation about the beam axis at the segment start
+    string seg_id = GetFeaPolyBeamSegID( pbeam_id, 0 );
+    SetParmVal( FindParm( seg_id, "PinA", "PolyBeamSegment" ), 4 );
+
+    if ( !( GetParmVal( FindParm( seg_id, "PinA", "PolyBeamSegment" ) ) == 4 ) )
+    {
+        Print( "Error: GetFeaPolyBeamSegID" );
+        __failure++;
+    }
+    \endcode
+    \endforcpponly
+    \beginPythonOnly
+    \code{.py}
+    pod_id = AddGeom( "POD" )
+    struct_ind = AddFeaStruct( pod_id )
+
+    # Two fixed points at global XYZ locations, and a Poly Beam between them
+    fp0 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT )
+    SetParmVal( FindParm( fp0, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ )
+    fp1 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT )
+    SetParmVal( FindParm( fp1, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ )
+    SetParmVal( FindParm( fp1, "AbsX", "FeaFixPoint" ), 4.0 )
+
+    pbeam_id = AddFeaPart( pod_id, struct_ind, FEA_POLY_BEAM )
+    AppendFeaPolyBeamPt( pbeam_id, fp0, 0 )
+    AppendFeaPolyBeamPt( pbeam_id, fp1, 0 )
+
+    # Release rotation about the beam axis at the segment start
+    seg_id = GetFeaPolyBeamSegID( pbeam_id, 0 )
+    SetParmVal( FindParm( seg_id, "PinA", "PolyBeamSegment" ), 4 )
+
+    assert GetParmVal( FindParm( seg_id, "PinA", "PolyBeamSegment" ) ) == 4, "Error: GetFeaPolyBeamSegID"
+
+    \endcode
+    \endPythonOnly
+    \sa AppendFeaPolyBeamPt, InsertFeaPolyBeamPt, DelFeaPolyBeamPt, SetFeaPolyBeamPt, GetFeaPolyBeamSegID
     \param [in] pbeam_id string FEA Poly Beam part ID
     \param [in] seg_index int Index of the segment
     \return string ID of the segment
@@ -21424,6 +21788,56 @@ extern std::string GetFeaPolyBeamSegID( const std::string & pbeam_id, int seg_in
 */
 /*!
     Set the beam property of a segment of an FEA Poly Beam.
+    \forcpponly
+    \code{.cpp}
+    string pod_id = AddGeom( "POD" );
+    int struct_ind = AddFeaStruct( pod_id );
+
+    // Two fixed points at global XYZ locations, and a Poly Beam between them
+    string fp0 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT );
+    SetParmVal( FindParm( fp0, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ );
+    string fp1 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT );
+    SetParmVal( FindParm( fp1, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ );
+    SetParmVal( FindParm( fp1, "AbsX", "FeaFixPoint" ), 4.0 );
+
+    string pbeam_id = AddFeaPart( pod_id, struct_ind, FEA_POLY_BEAM );
+    AppendFeaPolyBeamPt( pbeam_id, fp0, 0 );
+    AppendFeaPolyBeamPt( pbeam_id, fp1, 0 );
+
+    string prop_id = AddFeaProperty( FEA_BEAM );
+    SetFeaPolyBeamSegProperty( pbeam_id, 0, prop_id );
+
+    if ( !( GetFeaPolyBeamSegProperty( pbeam_id, 0 ) == prop_id ) )
+    {
+        Print( "Error: SetFeaPolyBeamSegProperty" );
+        __failure++;
+    }
+    \endcode
+    \endforcpponly
+    \beginPythonOnly
+    \code{.py}
+    pod_id = AddGeom( "POD" )
+    struct_ind = AddFeaStruct( pod_id )
+
+    # Two fixed points at global XYZ locations, and a Poly Beam between them
+    fp0 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT )
+    SetParmVal( FindParm( fp0, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ )
+    fp1 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT )
+    SetParmVal( FindParm( fp1, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ )
+    SetParmVal( FindParm( fp1, "AbsX", "FeaFixPoint" ), 4.0 )
+
+    pbeam_id = AddFeaPart( pod_id, struct_ind, FEA_POLY_BEAM )
+    AppendFeaPolyBeamPt( pbeam_id, fp0, 0 )
+    AppendFeaPolyBeamPt( pbeam_id, fp1, 0 )
+
+    prop_id = AddFeaProperty( FEA_BEAM )
+    SetFeaPolyBeamSegProperty( pbeam_id, 0, prop_id )
+
+    assert GetFeaPolyBeamSegProperty( pbeam_id, 0 ) == prop_id, "Error: SetFeaPolyBeamSegProperty"
+
+    \endcode
+    \endPythonOnly
+    \sa AppendFeaPolyBeamPt, InsertFeaPolyBeamPt, DelFeaPolyBeamPt, SetFeaPolyBeamPt, GetFeaPolyBeamSegID
     \param [in] pbeam_id string FEA Poly Beam part ID
     \param [in] seg_index int Index of the segment
     \param [in] prop_id string ID of an FEA beam property
@@ -21436,6 +21850,52 @@ extern void SetFeaPolyBeamSegProperty( const std::string & pbeam_id, int seg_ind
 */
 /*!
     Get the ID of the beam property of a segment of an FEA Poly Beam.
+    \forcpponly
+    \code{.cpp}
+    string pod_id = AddGeom( "POD" );
+    int struct_ind = AddFeaStruct( pod_id );
+
+    // Two fixed points at global XYZ locations, and a Poly Beam between them
+    string fp0 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT );
+    SetParmVal( FindParm( fp0, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ );
+    string fp1 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT );
+    SetParmVal( FindParm( fp1, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ );
+    SetParmVal( FindParm( fp1, "AbsX", "FeaFixPoint" ), 4.0 );
+
+    string pbeam_id = AddFeaPart( pod_id, struct_ind, FEA_POLY_BEAM );
+    AppendFeaPolyBeamPt( pbeam_id, fp0, 0 );
+    AppendFeaPolyBeamPt( pbeam_id, fp1, 0 );
+
+    // A new segment is given a beam property
+    if ( !( GetFeaPolyBeamSegProperty( pbeam_id, 0 ) != "" ) )
+    {
+        Print( "Error: GetFeaPolyBeamSegProperty" );
+        __failure++;
+    }
+    \endcode
+    \endforcpponly
+    \beginPythonOnly
+    \code{.py}
+    pod_id = AddGeom( "POD" )
+    struct_ind = AddFeaStruct( pod_id )
+
+    # Two fixed points at global XYZ locations, and a Poly Beam between them
+    fp0 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT )
+    SetParmVal( FindParm( fp0, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ )
+    fp1 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT )
+    SetParmVal( FindParm( fp1, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ )
+    SetParmVal( FindParm( fp1, "AbsX", "FeaFixPoint" ), 4.0 )
+
+    pbeam_id = AddFeaPart( pod_id, struct_ind, FEA_POLY_BEAM )
+    AppendFeaPolyBeamPt( pbeam_id, fp0, 0 )
+    AppendFeaPolyBeamPt( pbeam_id, fp1, 0 )
+
+    # A new segment is given a beam property
+    assert GetFeaPolyBeamSegProperty( pbeam_id, 0 ) != "", "Error: GetFeaPolyBeamSegProperty"
+
+    \endcode
+    \endPythonOnly
+    \sa AppendFeaPolyBeamPt, InsertFeaPolyBeamPt, DelFeaPolyBeamPt, SetFeaPolyBeamPt, GetFeaPolyBeamSegID
     \param [in] pbeam_id string FEA Poly Beam part ID
     \param [in] seg_index int Index of the segment
     \return string ID of the FEA property
@@ -21450,6 +21910,56 @@ extern std::string GetFeaPolyBeamSegProperty( const std::string & pbeam_id, int 
     Get the beam orientation vector (CBAR v-vector, global XYZ) of a segment of an FEA Poly Beam,
     after its orientation frame and flip are applied. Returns a zero vector when the orientation is
     undefined or along the beam.
+    \forcpponly
+    \code{.cpp}
+    string pod_id = AddGeom( "POD" );
+    int struct_ind = AddFeaStruct( pod_id );
+
+    // Two fixed points at global XYZ locations, and a Poly Beam between them
+    string fp0 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT );
+    SetParmVal( FindParm( fp0, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ );
+    string fp1 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT );
+    SetParmVal( FindParm( fp1, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ );
+    SetParmVal( FindParm( fp1, "AbsX", "FeaFixPoint" ), 4.0 );
+
+    string pbeam_id = AddFeaPart( pod_id, struct_ind, FEA_POLY_BEAM );
+    AppendFeaPolyBeamPt( pbeam_id, fp0, 0 );
+    AppendFeaPolyBeamPt( pbeam_id, fp1, 0 );
+
+    // The default orientation is global +Z
+    vec3d n = GetFeaPolyBeamSegNormal( pbeam_id, 0, 0.5 );
+
+    if ( !( abs( n.z() - 1.0 ) < 1e-9 ) )
+    {
+        Print( "Error: GetFeaPolyBeamSegNormal" );
+        __failure++;
+    }
+    \endcode
+    \endforcpponly
+    \beginPythonOnly
+    \code{.py}
+    pod_id = AddGeom( "POD" )
+    struct_ind = AddFeaStruct( pod_id )
+
+    # Two fixed points at global XYZ locations, and a Poly Beam between them
+    fp0 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT )
+    SetParmVal( FindParm( fp0, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ )
+    fp1 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT )
+    SetParmVal( FindParm( fp1, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ )
+    SetParmVal( FindParm( fp1, "AbsX", "FeaFixPoint" ), 4.0 )
+
+    pbeam_id = AddFeaPart( pod_id, struct_ind, FEA_POLY_BEAM )
+    AppendFeaPolyBeamPt( pbeam_id, fp0, 0 )
+    AppendFeaPolyBeamPt( pbeam_id, fp1, 0 )
+
+    # The default orientation is global +Z
+    n = GetFeaPolyBeamSegNormal( pbeam_id, 0, 0.5 )
+
+    assert abs( n.z() - 1.0 ) < 1e-9, "Error: GetFeaPolyBeamSegNormal"
+
+    \endcode
+    \endPythonOnly
+    \sa AppendFeaPolyBeamPt, InsertFeaPolyBeamPt, DelFeaPolyBeamPt, SetFeaPolyBeamPt, GetFeaPolyBeamSegID
     \param [in] pbeam_id string FEA Poly Beam part ID
     \param [in] seg_index int Index of the segment
     \param [in] t double Position along the segment, 0 at its start and 1 at its end
@@ -21463,6 +21973,54 @@ extern vec3d GetFeaPolyBeamSegNormal( const std::string & pbeam_id, int seg_inde
 */
 /*!
     Get the warnings for an FEA Poly Beam, as shown in its Status line.
+    \forcpponly
+    \code{.cpp}
+    string pod_id = AddGeom( "POD" );
+    int struct_ind = AddFeaStruct( pod_id );
+
+    // Two fixed points at global XYZ locations, and a Poly Beam between them
+    string fp0 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT );
+    SetParmVal( FindParm( fp0, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ );
+    string fp1 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT );
+    SetParmVal( FindParm( fp1, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ );
+    SetParmVal( FindParm( fp1, "AbsX", "FeaFixPoint" ), 4.0 );
+
+    string pbeam_id = AddFeaPart( pod_id, struct_ind, FEA_POLY_BEAM );
+    AppendFeaPolyBeamPt( pbeam_id, fp0, 0 );
+
+    // One point is not yet a beam
+    array< string > @warnings = GetFeaPolyBeamWarnings( pbeam_id );
+
+    if ( !( warnings.size() == 1 ) )
+    {
+        Print( "Error: GetFeaPolyBeamWarnings" );
+        __failure++;
+    }
+    \endcode
+    \endforcpponly
+    \beginPythonOnly
+    \code{.py}
+    pod_id = AddGeom( "POD" )
+    struct_ind = AddFeaStruct( pod_id )
+
+    # Two fixed points at global XYZ locations, and a Poly Beam between them
+    fp0 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT )
+    SetParmVal( FindParm( fp0, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ )
+    fp1 = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT )
+    SetParmVal( FindParm( fp1, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ )
+    SetParmVal( FindParm( fp1, "AbsX", "FeaFixPoint" ), 4.0 )
+
+    pbeam_id = AddFeaPart( pod_id, struct_ind, FEA_POLY_BEAM )
+    AppendFeaPolyBeamPt( pbeam_id, fp0, 0 )
+
+    # One point is not yet a beam
+    warnings = GetFeaPolyBeamWarnings( pbeam_id )
+
+    assert len( warnings ) == 1, "Error: GetFeaPolyBeamWarnings"
+
+    \endcode
+    \endPythonOnly
+    \sa AppendFeaPolyBeamPt, InsertFeaPolyBeamPt, DelFeaPolyBeamPt, SetFeaPolyBeamPt, GetFeaPolyBeamSegID
     \param [in] pbeam_id string FEA Poly Beam part ID
     \return vector<string> Warning messages, empty when there are none
 */

@@ -1,0 +1,100 @@
+//
+// PolyBeam.vspscript: build a small space frame from FEA Poly Beams and mesh it.
+//
+// A Poly Beam is a chain of beam elements through FEA Fixed Points.  Each segment of the chain
+// has its own beam property, orientation (CBAR v) vector and end pin flags.  This script makes a
+// structure whose skin is removed, so the frame is meshed from fixed points alone, and writes a
+// NASTRAN deck (PolyBeam.dat/.bdf) and the model (PolyBeam.vsp3) to the current directory.
+//
+
+string GlobalFixPoint( const string &in geom_id, int struct_ind, double x, double y, double z )
+{
+    string fp = AddFeaPart( geom_id, struct_ind, FEA_FIX_POINT );
+    SetParmVal( FindParm( fp, "FixedPointType", "FeaFixPoint" ), FEA_FIX_PT_GLOBAL_XYZ );
+    SetParmVal( FindParm( fp, "AbsX", "FeaFixPoint" ), x );
+    SetParmVal( FindParm( fp, "AbsY", "FeaFixPoint" ), y );
+    SetParmVal( FindParm( fp, "AbsZ", "FeaFixPoint" ), z );
+    return fp;
+}
+
+void main()
+{
+    string pod_id = AddGeom( "POD" );
+    SetParmVal( pod_id, "Length", "Design", 10.0 );
+    Update();
+
+    int struct_ind = AddFeaStruct( pod_id );
+    string struct_id = GetFeaStructID( pod_id, struct_ind );
+
+    // Mesh no skin: the frame stands on its fixed points.
+    SetParmVal( FindParm( GetFeaPartID( struct_id, 0 ), "RemoveSkinTrisFlag", "FeaSkin" ), 1 );
+
+    // Corners of a frame, symmetric about y = 0.
+    string a = GlobalFixPoint( pod_id, struct_ind, 2.0, -1.0, 0.0 );
+    string b = GlobalFixPoint( pod_id, struct_ind, 2.0,  1.0, 0.0 );
+    string c = GlobalFixPoint( pod_id, struct_ind, 8.0,  1.0, 0.0 );
+    string d = GlobalFixPoint( pod_id, struct_ind, 8.0, -1.0, 0.0 );
+
+    // Two beam properties: heavy longerons, light cross members.
+    string heavy = AddFeaProperty( FEA_BEAM );
+    SetContainerName( heavy, "Longeron" );
+    SetParmVal( FindParm( heavy, "CrossSecArea", "FeaProperty" ), 0.5 );
+    string light = AddFeaProperty( FEA_BEAM );
+    SetContainerName( light, "CrossMember" );
+    SetParmVal( FindParm( light, "CrossSecArea", "FeaProperty" ), 0.1 );
+
+    // A closed loop a-b-c-d-a, one segment per side.
+    string frame = AddFeaPart( pod_id, struct_ind, FEA_POLY_BEAM );
+    AppendFeaPolyBeamPt( frame, a, 0 );
+    AppendFeaPolyBeamPt( frame, b, 0 );
+    AppendFeaPolyBeamPt( frame, c, 0 );
+    AppendFeaPolyBeamPt( frame, d, 0 );
+    AppendFeaPolyBeamPt( frame, a, 0 );
+
+    SetFeaPolyBeamSegProperty( frame, 0, light );
+    SetFeaPolyBeamSegProperty( frame, 1, heavy );
+    SetFeaPolyBeamSegProperty( frame, 2, light );
+    SetFeaPolyBeamSegProperty( frame, 3, heavy );
+
+    // The aft cross member is pinned to the longerons: free to rotate about z at both ends would
+    // leave it free in that rotation, so release it at the start only.
+    string aft = GetFeaPolyBeamSegID( frame, 2 );
+    SetParmVal( FindParm( aft, "PinA", "PolyBeamSegment" ), 6 );
+
+    // Orient the longerons' v vectors in the component frame, along component +Y.
+    for ( int iseg = 1; iseg <= 3; iseg += 2 )
+    {
+        string seg = GetFeaPolyBeamSegID( frame, iseg );
+        SetParmVal( FindParm( seg, "NormFrame", "PolyBeamSegment" ), POLY_BEAM_NORM_COMP_XYZ );
+        SetParmVal( FindParm( seg, "NormX", "PolyBeamSegment" ), 0.0 );
+        SetParmVal( FindParm( seg, "NormY", "PolyBeamSegment" ), 1.0 );
+        SetParmVal( FindParm( seg, "NormZ", "PolyBeamSegment" ), 0.0 );
+    }
+
+    // A point mass halfway along the starboard longeron (segment 1, which spans U 0.25 to 0.5).
+    string mass_pt = AddFeaPart( pod_id, struct_ind, FEA_FIX_POINT );
+    SetFeaFixPointParentID( mass_pt, frame );
+    SetParmVal( FindParm( mass_pt, "PosU", "FeaFixPoint" ), 0.375 );
+    SetParmVal( FindParm( mass_pt, "FixPointMassFlag", "FeaFixPoint" ), 1 );
+    SetParmVal( FindParm( mass_pt, "FixPointMass", "FeaFixPoint" ), 25.0 );
+    Update();
+
+    array< string > @warnings = GetFeaPolyBeamWarnings( frame );
+    for ( uint i = 0; i < warnings.size(); i++ )
+    {
+        Print( "Poly Beam warning: " + warnings[i] );
+    }
+
+    SetFeaMeshValByID( struct_id, CFD_MAX_EDGE_LEN, 0.5 );
+    SetFeaMeshValByID( struct_id, CFD_MIN_EDGE_LEN, 0.05 );
+    SetFeaMeshFileNameByID( struct_id, FEA_NASTRAN_FILE_NAME, "PolyBeam.dat" );
+    ComputeFeaMesh( struct_id, FEA_NASTRAN_FILE_NAME );
+
+    WriteVSPFile( "PolyBeam.vsp3", SET_ALL );
+
+    while ( GetNumTotalErrors() > 0 )
+    {
+        ErrorObj err = PopLastError();
+        Print( err.GetErrorString() );
+    }
+}

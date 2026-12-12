@@ -100,6 +100,11 @@ static void BuildEveryKindOfContainer()
     vsp::AddFeaPart( wing, istruct, vsp::FEA_FIX_POINT );
     string pspar = vsp::AddFeaPart( wing, istruct, vsp::FEA_POLY_SPAR );
     vsp::AddFeaPolySparPt( pspar );
+    string fpa = vsp::AddFeaPart( wing, istruct, vsp::FEA_FIX_POINT );
+    string fpb = vsp::AddFeaPart( wing, istruct, vsp::FEA_FIX_POINT );
+    string pbeam = vsp::AddFeaPart( wing, istruct, vsp::FEA_POLY_BEAM );
+    vsp::AppendFeaPolyBeamPt( pbeam, fpa, 0 );
+    vsp::AppendFeaPolyBeamPt( pbeam, fpb, 0 );
     vsp::AddFeaSubSurf( wing, istruct, vsp::SS_LINE );
     vsp::AddFeaBC( fea, vsp::FEA_BC_STRUCTURE );
     string mat = vsp::AddFeaMaterial();
