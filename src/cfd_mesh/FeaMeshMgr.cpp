@@ -1482,6 +1482,11 @@ void FeaMeshMgrSingleton::BuildFeaMesh()
     bool highorder = GetMeshPtr()->m_StructSettings.m_HighOrderElementFlag;
     double trimtol = 0.01 * GetGridDensityPtr()->m_MinLen;
 
+    // Fixed points that no meshed surface holds get a node of their own: off-body points, and
+    // on-body points whose parent surfaces are all removed (e.g. a removed skin).  This comes
+    // first so a structure with no surface mesh still has its fixed-point nodes.
+    AddFreeFixPointNodes();
+
     //==== Collect All Nodes and Tris ====//
     vector < vec2d > all_uw_vec;
     vector < int > uw_surf_ind_vec; // Vector of surface index for each UW point
@@ -1714,8 +1719,13 @@ void FeaMeshMgrSingleton::BuildFeaMesh()
 
     if ( all_pnt_vec.size() == 0 )
     {
-        m_FeaMeshInProgress = false;
-        addOutputText( "Error: No Nodes in Mesh\n" );
+        // No surface or beam nodes, e.g. a structure whose skin is removed and that holds only
+        // fixed points.  Its fixed-point nodes were added above, so the mesh is not empty.
+        if ( GetMeshPtr()->m_FeaOffBodyFixPointNodeVec.empty() )
+        {
+            m_FeaMeshInProgress = false;
+            addOutputText( "Error: No Nodes in Mesh\n" );
+        }
         return;
     }
 
@@ -1826,22 +1836,41 @@ void FeaMeshMgrSingleton::BuildFeaMesh()
         GetMeshPtr()->m_FeaElementVec.push_back( face_elem[i] );
         GetMeshPtr()->m_NumEls++;
     }
+}
 
-    // Add all off-body fixed points to m_FeaOffBodyFixPointNodeVec
+// Adds a node for each fixed point copy that no meshed surface holds.  An off-body point never
+// lies on a surface.  An on-body point lies on its parent part's surfaces, but when all of them
+// are ignored (a removed skin or cap) their faces are deleted and the point's node goes with them.
+void FeaMeshMgrSingleton::AddFreeFixPointNodes()
+{
     for ( size_t n = 0; n < GetMeshPtr()->m_NumFeaFixPoints; n++ )
     {
-        FixPoint fxpt = GetMeshPtr()->m_FixPntVec[n];
+        const FixPoint &fxpt = GetMeshPtr()->m_FixPntVec[n];
 
-        if ( !fxpt.m_OnBody )
+        for ( size_t j = 0; j < fxpt.m_Pnt.size(); j++ )
         {
-            for ( size_t j = 0; j < fxpt.m_Pnt.size(); j++ )
-            {
-                FeaNode *nod = new FeaNode( fxpt.m_Pnt[j] );
+            bool free_pt = !fxpt.m_OnBody;
 
-                // Should be redundant.
-                //n->m_FixedPointFlag = true;
-                //n->AddTag( fxpt.m_FeaPartIndex );
-                GetMeshPtr()->m_FeaOffBodyFixPointNodeVec.push_back( nod );
+            if ( fxpt.m_OnBody )
+            {
+                free_pt = true;
+                if ( j < fxpt.m_SurfInd.size() )
+                {
+                    for ( size_t k = 0; k < fxpt.m_SurfInd[j].size(); k++ )
+                    {
+                        int isurf = fxpt.m_SurfInd[j][k];
+                        if ( isurf >= 0 && isurf < (int)m_SurfVec.size() && !m_SurfVec[isurf]->GetIgnoreSurfFlag() )
+                        {
+                            free_pt = false;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if ( free_pt )
+            {
+                GetMeshPtr()->m_FeaOffBodyFixPointNodeVec.push_back( new FeaNode( fxpt.m_Pnt[j] ) );
             }
         }
     }
