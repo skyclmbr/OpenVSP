@@ -160,6 +160,14 @@ private:
     Choice m_PolyBeamSegPropChoice;
     vector < string > m_PolyBeamPropIDVec;
 
+    Choice m_PolyBeamNormFrameChoice;
+    SliderAdjRangeInput m_PolyBeamNormXSlider;
+    SliderAdjRangeInput m_PolyBeamNormYSlider;
+    SliderAdjRangeInput m_PolyBeamNormZSlider;
+    ToggleButton m_PolyBeamNormFlipToggle;
+    Input m_PolyBeamPinAInput;
+    Input m_PolyBeamPinBInput;
+
     StringOutput m_PolyBeamStatusOutput;
 
     //===== PolySpar =====//

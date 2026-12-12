@@ -927,7 +927,7 @@ FeaPartEditScreen::FeaPartEditScreen( ScreenMgr* mgr ) : BasicScreen( mgr, 400, 
     // Last column width must be 0
     static int polybeam_col_widths[] = { 30, 110, 110, 90, 0 }; // 4 columns
 
-    m_PolyBeamBrowser = m_PolyBeamEditLayout.AddColResizeBrowser( polybeam_col_widths, 4, 150 );
+    m_PolyBeamBrowser = m_PolyBeamEditLayout.AddColResizeBrowser( polybeam_col_widths, 4, 100 );
     m_PolyBeamBrowser->callback( staticScreenCB, this );
     m_PolyBeamSegSelect = -1;
 
@@ -946,20 +946,39 @@ FeaPartEditScreen::FeaPartEditScreen( ScreenMgr* mgr ) : BasicScreen( mgr, 400, 
     m_PolyBeamEditLayout.AddButton( m_PolyBeamSetStartButton, "Set Seg. Start" );
     m_PolyBeamEditLayout.AddButton( m_PolyBeamSetEndButton, "Set Seg. End" );
     m_PolyBeamEditLayout.ForceNewLine();
+    m_PolyBeamEditLayout.SetButtonWidth( m_PolyBeamEditLayout.GetW() / 3 );
     m_PolyBeamEditLayout.AddButton( m_PolyBeamDelStartButton, "Delete Seg. Start" );
     m_PolyBeamEditLayout.AddButton( m_PolyBeamDelEndButton, "Delete Seg. End" );
+    m_PolyBeamEditLayout.AddButton( m_PolyBeamDelAllButton, "Delete All" );
     m_PolyBeamEditLayout.ForceNewLine();
-
     m_PolyBeamEditLayout.SetFitWidthFlag( true );
     m_PolyBeamEditLayout.SetSameLineFlag( false );
-    m_PolyBeamEditLayout.AddButton( m_PolyBeamDelAllButton, "Delete All" );
 
     m_PolyBeamEditLayout.AddYGap();
     m_PolyBeamEditLayout.AddDividerBox( "Selected Segment" );
 
     m_PolyBeamEditLayout.AddChoice( m_PolyBeamSegPropChoice, "Beam Property" );
 
-    m_PolyBeamEditLayout.AddYGap();
+    m_PolyBeamNormFrameChoice.AddItem( "Global XYZ", vsp::POLY_BEAM_NORM_GLOBAL_XYZ );
+    m_PolyBeamNormFrameChoice.AddItem( "Component XYZ", vsp::POLY_BEAM_NORM_COMP_XYZ );
+    m_PolyBeamNormFrameChoice.AddItem( "Surface UVN", vsp::POLY_BEAM_NORM_SURF_UVN );
+    m_PolyBeamNormFrameChoice.UpdateItems();
+    m_PolyBeamEditLayout.AddChoice( m_PolyBeamNormFrameChoice, "Orient. Frame" );
+
+    m_PolyBeamEditLayout.AddSlider( m_PolyBeamNormXSlider, "X or U", 1, "%5.3f" );
+    m_PolyBeamEditLayout.AddSlider( m_PolyBeamNormYSlider, "Y or V", 1, "%5.3f" );
+    m_PolyBeamEditLayout.AddSlider( m_PolyBeamNormZSlider, "Z or N", 1, "%5.3f" );
+    m_PolyBeamEditLayout.AddButton( m_PolyBeamNormFlipToggle, "Flip Orientation" );
+
+    m_PolyBeamEditLayout.SetSameLineFlag( true );
+    m_PolyBeamEditLayout.SetFitWidthFlag( false );
+    m_PolyBeamEditLayout.SetInputWidth( m_PolyBeamEditLayout.GetW() / 2 - m_PolyBeamEditLayout.GetButtonWidth() );
+    m_PolyBeamEditLayout.AddInput( m_PolyBeamPinAInput, "Pins Start", "%6.0f", 0, 0 );
+    m_PolyBeamEditLayout.AddInput( m_PolyBeamPinBInput, "Pins End", "%6.0f", 0, 0 );
+    m_PolyBeamEditLayout.ForceNewLine();
+    m_PolyBeamEditLayout.SetFitWidthFlag( true );
+    m_PolyBeamEditLayout.SetSameLineFlag( false );
+
     m_PolyBeamEditLayout.AddOutput( m_PolyBeamStatusOutput, "Status" );
 
     //=== SubSurfaces ===//
@@ -2461,6 +2480,8 @@ bool FeaPartEditScreen::Update()
                         int nseg = polybeam->NumSegments();
                         PolyBeamSegment* seg = polybeam->GetSegment( m_PolyBeamSegSelect );
 
+                        polybeam->m_HighlightSeg = m_PolyBeamSegSelect;
+
                         if ( seg )
                         {
                             m_PolyBeamSegPropChoice.Activate();
@@ -2469,10 +2490,33 @@ bool FeaPartEditScreen::Update()
                             {
                                 m_PolyBeamSegPropChoice.SetVal( iprop );
                             }
+
+                            m_PolyBeamNormFrameChoice.Activate();
+                            m_PolyBeamNormXSlider.Activate();
+                            m_PolyBeamNormYSlider.Activate();
+                            m_PolyBeamNormZSlider.Activate();
+                            m_PolyBeamNormFlipToggle.Activate();
+                            m_PolyBeamPinAInput.Activate();
+                            m_PolyBeamPinBInput.Activate();
+
+                            m_PolyBeamNormFrameChoice.Update( seg->m_NormFrame.GetID() );
+                            m_PolyBeamNormXSlider.Update( seg->m_NormX.GetID() );
+                            m_PolyBeamNormYSlider.Update( seg->m_NormY.GetID() );
+                            m_PolyBeamNormZSlider.Update( seg->m_NormZ.GetID() );
+                            m_PolyBeamNormFlipToggle.Update( seg->m_NormFlip.GetID() );
+                            m_PolyBeamPinAInput.Update( seg->m_PinA.GetID() );
+                            m_PolyBeamPinBInput.Update( seg->m_PinB.GetID() );
                         }
                         else
                         {
                             m_PolyBeamSegPropChoice.Deactivate();
+                            m_PolyBeamNormFrameChoice.Deactivate();
+                            m_PolyBeamNormXSlider.Deactivate();
+                            m_PolyBeamNormYSlider.Deactivate();
+                            m_PolyBeamNormZSlider.Deactivate();
+                            m_PolyBeamNormFlipToggle.Deactivate();
+                            m_PolyBeamPinAInput.Deactivate();
+                            m_PolyBeamPinBInput.Deactivate();
                         }
 
                         // Buttons that act on the selected segment need one.

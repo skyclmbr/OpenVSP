@@ -512,6 +512,10 @@ public:
     virtual int NumFeaPartSurfs();
     virtual int NumFixPoints();
 
+    // The unit U, W and N directions of the parent surface (copy isurf) at the point's U, W.
+    // False when the point has no parent surface (global XYZ, geom origin or CG types).
+    bool GetParentSurfFrame( int isurf, vec3d &uvec, vec3d &wvec, vec3d &nvec );
+
     Parm m_PosU;
     Parm m_PosW;
     BoolParm m_FixPointMassFlag;
@@ -646,6 +650,14 @@ public:
 
     // True when fixed point fixpt_id is one of this chain's points.
     bool UsesFixPoint( const string &fixpt_id ) const;
+
+    // The unit orientation (CBAR v) vector of segment iseg at fraction t from its start.  False
+    // when it cannot be found (missing ends, Surface UVN with no parent surface at either end, a
+    // zero vector) or when it is parallel to the segment, which NASTRAN cannot use.
+    bool CompSegNormal( int iseg, double t, vec3d &norm );
+
+    // The segment drawn highlighted (the one selected in the editor); -1 for none.  Not saved.
+    int m_HighlightSeg;
 
     // Names of the problems with the chain (missing fixed points, zero-length segments).
     vector < string > GetWarnings();

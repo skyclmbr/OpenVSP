@@ -380,6 +380,7 @@ private:
     CScriptArray* GetFeaPropertyIDVec();
     CScriptArray* GetFeaStructIDVec();
     CScriptArray* GetFeaStructIDVecByGeom( const string & geom_id );
+    CScriptArray* GetFeaPolyBeamWarnings( const string & pbeam_id );
     CScriptArray* GetAllFeaPolySparPtIDVec( const string & pspar_id );
     CScriptArray* GetFeaPartIDVec( const std::string & fea_struct_id );
     CScriptArray* GetFeaSubSurfIDVec( const std::string & fea_struct_id );

@@ -21443,6 +21443,32 @@ extern void SetFeaPolyBeamSegProperty( const std::string & pbeam_id, int seg_ind
 
 extern std::string GetFeaPolyBeamSegProperty( const std::string & pbeam_id, int seg_index );
 
+/*!
+    \ingroup FEAMesh
+*/
+/*!
+    Get the beam orientation vector (CBAR v-vector, global XYZ) of a segment of an FEA Poly Beam,
+    after its orientation frame and flip are applied. Returns a zero vector when the orientation is
+    undefined or along the beam.
+    \param [in] pbeam_id string FEA Poly Beam part ID
+    \param [in] seg_index int Index of the segment
+    \param [in] t double Position along the segment, 0 at its start and 1 at its end
+    \return vec3d Unit orientation vector
+*/
+
+extern vec3d GetFeaPolyBeamSegNormal( const std::string & pbeam_id, int seg_index, double t );
+
+/*!
+    \ingroup FEAMesh
+*/
+/*!
+    Get the warnings for an FEA Poly Beam, as shown in its Status line.
+    \param [in] pbeam_id string FEA Poly Beam part ID
+    \return vector<string> Warning messages, empty when there are none
+*/
+
+extern std::vector < std::string > GetFeaPolyBeamWarnings( const std::string & pbeam_id );
+
 
 /*!
     \ingroup FEAMesh

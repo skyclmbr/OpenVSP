@@ -4078,6 +4078,46 @@ vector < vec3d > FeaFixPoint::GetPntVec( const double & scale )
     return pnt_vec;
 }
 
+bool FeaFixPoint::GetParentSurfFrame( int isurf, vec3d &uvec, vec3d &wvec, vec3d &nvec )
+{
+    if ( m_FixedPointType() != vsp::FEA_FIX_PT_ON_BODY &&
+         m_FixedPointType() != vsp::FEA_FIX_PT_DELTA_XYZ &&
+         m_FixedPointType() != vsp::FEA_FIX_PT_DELTA_UVN )
+    {
+        return false;
+    }
+
+    FeaPart* parent_part = StructureMgr.GetFeaPart( m_ParentFeaPartID );
+    if ( !parent_part )
+    {
+        return false;
+    }
+
+    vector < VspSurf > parent_surf_vec = parent_part->GetFeaPartSurfVec();
+    if ( isurf < 0 || isurf >= ( int )parent_surf_vec.size() )
+    {
+        return false;
+    }
+
+    // Same U as GetPntVec.
+    const VspSurf &srf = parent_surf_vec[ isurf ];
+    double umapmax = srf.GetUMapMax();
+    double umax = srf.GetUMax();
+    double u = srf.InvertUMapping( m_PosU() * umapmax ) / umax;
+    if ( u < 0 )
+    {
+        u = m_PosU();
+    }
+
+    uvec = srf.CompTanU01( u, m_PosW() );
+    wvec = srf.CompTanW01( u, m_PosW() );
+    nvec = srf.CompNorm01( u, m_PosW() );
+    uvec.normalize();
+    wvec.normalize();
+    nvec.normalize();
+    return true;
+}
+
 vec2d FeaFixPoint::GetUW()
 {
     vec2d uw( -1.0, -1.0 );
@@ -4377,6 +4417,8 @@ xmlNodePtr PolyBeamSegment::DecodeXml( xmlNodePtr & node )
 
 FeaPolyBeam::FeaPolyBeam( const string &geomID, const string &structID, int type ) : FeaPart( geomID, structID, type )
 {
+    m_HighlightSeg = -1;
+
     // A poly beam is beam elements only.
     m_CreateBeamElements.Set( true );
     m_KeepDelShellElements.Set( vsp::FEA_DELETE );
@@ -4665,6 +4707,87 @@ bool FeaPolyBeam::UsesFixPoint( const string &fixpt_id ) const
     return false;
 }
 
+bool FeaPolyBeam::CompSegNormal( int iseg, double t, vec3d &norm )
+{
+    PolyBeamSegment *seg = GetSegment( iseg );
+    vec3d p0, p1;
+    if ( !seg || !GetSegmentEnds( iseg, 1.0, p0, p1 ) )
+    {
+        return false;
+    }
+
+    vec3d comp( seg->m_NormX(), seg->m_NormY(), seg->m_NormZ() );
+    if ( seg->m_NormFlip() )
+    {
+        comp = -1.0 * comp;
+    }
+
+    vec3d v;
+    if ( seg->m_NormFrame() == vsp::POLY_BEAM_NORM_GLOBAL_XYZ )
+    {
+        v = comp;
+    }
+    else if ( seg->m_NormFrame() == vsp::POLY_BEAM_NORM_COMP_XYZ )
+    {
+        Vehicle* veh = VehicleMgr.GetVehicle();
+        Geom* parent_geom = veh ? veh->FindGeom( m_ParentGeomID ) : nullptr;
+        if ( !parent_geom )
+        {
+            return false;
+        }
+        v = parent_geom->GetShapeMatrix().xformnorm( comp );
+    }
+    else // vsp::POLY_BEAM_NORM_SURF_UVN
+    {
+        // The vector in each end point's parent-surface frame, blended along the segment.  An end
+        // with no parent surface uses the other end's.
+        vec3d vend[2];
+        bool have[2] = { false, false };
+        for ( int iend = 0; iend < 2; iend++ )
+        {
+            PolyBeamPoint *pt = GetPoint( iseg + iend );
+            FeaFixPoint *fixpt = pt ? dynamic_cast< FeaFixPoint* >( StructureMgr.GetFeaPart( pt->m_FixPtID ) ) : nullptr;
+            vec3d uvec, wvec, nvec;
+            if ( fixpt && fixpt->GetParentSurfFrame( pt->m_SurfIndex(), uvec, wvec, nvec ) )
+            {
+                vend[ iend ] = comp.x() * uvec + comp.y() * wvec + comp.z() * nvec;
+                have[ iend ] = true;
+            }
+        }
+        if ( !have[0] && !have[1] )
+        {
+            return false;
+        }
+        if ( !have[0] )
+        {
+            vend[0] = vend[1];
+        }
+        if ( !have[1] )
+        {
+            vend[1] = vend[0];
+        }
+        v = ( 1.0 - t ) * vend[0] + t * vend[1];
+    }
+
+    if ( v.mag() < 1.0e-12 )
+    {
+        return false;
+    }
+    v.normalize();
+
+    vec3d axis = p1 - p0;
+    if ( axis.mag() < FLT_EPSILON )
+    {
+        return false;
+    }
+    axis.normalize();
+
+    norm = v;
+
+    // Parallel to the beam (within about 0.06 degrees): not a usable orientation.
+    return cross( v, axis ).mag() > 1.0e-3;
+}
+
 vector < string > FeaPolyBeam::GetWarnings()
 {
     vector < string > warn;
@@ -4689,6 +4812,30 @@ vector < string > FeaPolyBeam::GetWarnings()
         if ( GetSegmentEnds( i, 1.0, p0, p1 ) && dist( p0, p1 ) < FLT_EPSILON )
         {
             warn.push_back( "segment " + std::to_string( i ) + " has zero length" );
+            continue;
+        }
+
+        vec3d n;
+        if ( GetSegmentEnds( i, 1.0, p0, p1 ) && ( !CompSegNormal( i, 0.0, n ) || !CompSegNormal( i, 1.0, n ) ) )
+        {
+            warn.push_back( "segment " + std::to_string( i ) + " orientation is undefined or along the beam" );
+        }
+
+        // A degree of freedom released at both ends leaves the bar free in it.
+        PolyBeamSegment *seg = GetSegment( i );
+        string both;
+        for ( int d = 1; d <= 6; d++ )
+        {
+            string ds = std::to_string( d );
+            if ( std::to_string( seg->m_PinA() ).find( ds ) != string::npos &&
+                 std::to_string( seg->m_PinB() ).find( ds ) != string::npos && seg->m_PinA() > 0 && seg->m_PinB() > 0 )
+            {
+                both += ds;
+            }
+        }
+        if ( !both.empty() )
+        {
+            warn.push_back( "segment " + std::to_string( i ) + " releases " + both + " at both ends" );
         }
     }
 
@@ -4733,15 +4880,71 @@ void FeaPolyBeam::UpdateDrawObjs()
     ptDO.m_PointColor = vec3d( 0.0, 0.0, 0.0 );
     ptDO.m_GeomChanged = true;
 
+    //==== Orientation arrows: one per segment, from its midpoint ====//
+    // Black, the selected segment's red; a segment with no usable orientation gets none.
+    double axlen = 1.0;
+    Vehicle *veh = VehicleMgr.GetVehicle();
+    if ( veh )
+    {
+        axlen = veh->m_AxisLength();
+    }
+
+    DrawObj arrowLineDO[2];
+    DrawObj arrowHeadDO[2];
+
+    for ( int i = 0; i < NumSegments(); i++ )
+    {
+        vec3d p0, p1, n;
+        if ( GetSegmentEnds( i, 1.0, p0, p1 ) && CompSegNormal( i, 0.5, n ) )
+        {
+            int k = ( i == m_HighlightSeg ) ? 1 : 0;
+            vec3d mid = 0.5 * ( p0 + p1 );
+            arrowLineDO[k].m_PntVec.push_back( mid );
+            arrowLineDO[k].m_PntVec.push_back( mid + n * axlen );
+            MakeArrowhead( mid + n * axlen, n, 0.25 * axlen, arrowHeadDO[k].m_PntVec, arrowHeadDO[k].m_NormVec );
+        }
+    }
+
+    for ( int k = 0; k < 2; k++ )
+    {
+        vec3d c = ( k == 1 ) ? vec3d( 1.0, 0.0, 0.0 ) : vec3d( 0.0, 0.0, 0.0 );
+
+        arrowLineDO[k].m_GeomID = m_ID + "_PolyBeamNormLines" + std::to_string( k );
+        arrowLineDO[k].m_Screen = DrawObj::VSP_MAIN_SCREEN;
+        arrowLineDO[k].m_Type = DrawObj::VSP_LINES;
+        arrowLineDO[k].m_LineWidth = 2.0;
+        arrowLineDO[k].m_LineColor = c;
+        arrowLineDO[k].m_GeomChanged = true;
+
+        arrowHeadDO[k].m_GeomID = m_ID + "_PolyBeamNormHeads" + std::to_string( k );
+        arrowHeadDO[k].m_Screen = DrawObj::VSP_MAIN_SCREEN;
+        arrowHeadDO[k].m_Type = DrawObj::VSP_SHADED_TRIS;
+        for ( int j = 0; j < 3; j++ )
+        {
+            arrowHeadDO[k].m_MaterialInfo.Ambient[j] = ( k == 1 && j == 0 ) ? 1.0f : 0.2f;
+            arrowHeadDO[k].m_MaterialInfo.Diffuse[j] = 0.1f;
+            arrowHeadDO[k].m_MaterialInfo.Specular[j] = 0.7f;
+            arrowHeadDO[k].m_MaterialInfo.Emission[j] = 0.0f;
+        }
+        arrowHeadDO[k].m_MaterialInfo.Diffuse[3] = 0.5;
+        arrowHeadDO[k].m_MaterialInfo.Shininess = 5.0;
+        arrowHeadDO[k].m_GeomChanged = true;
+    }
+
     m_FeaPartDO.clear();
     m_FeaPartDO.push_back( lineDO );
     m_FeaPartDO.push_back( ptDO );
+    m_FeaPartDO.push_back( arrowLineDO[0] );
+    m_FeaPartDO.push_back( arrowHeadDO[0] );
+    m_FeaPartDO.push_back( arrowLineDO[1] );
+    m_FeaPartDO.push_back( arrowHeadDO[1] );
 }
 
 void FeaPolyBeam::SetDrawObjHighlight( bool highlight )
 {
+    // The chain and its points only; the arrows keep their own colors.
     vec3d c = highlight ? vec3d( 1.0, 0.0, 0.0 ) : vec3d( 0.0, 0.0, 0.0 );
-    for ( size_t j = 0; j < m_FeaPartDO.size(); j++ )
+    for ( size_t j = 0; j < m_FeaPartDO.size() && j < 2; j++ )
     {
         m_FeaPartDO[j].m_LineColor = c;
         m_FeaPartDO[j].m_PointColor = c;

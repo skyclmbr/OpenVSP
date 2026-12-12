@@ -7585,6 +7585,10 @@ void ScriptMgrSingleton::RegisterAPI( asIScriptEngine* se )
 
     r = se->RegisterGlobalFunction( "string GetFeaPolyBeamSegProperty( const string & in pbeam_id, int seg_index )", asFUNCTION( vsp::GetFeaPolyBeamSegProperty ), asCALL_CDECL );
     assert( r >= 0 );
+    r = se->RegisterGlobalFunction( "vec3d GetFeaPolyBeamSegNormal( const string & in pbeam_id, int seg_index, double t )", asFUNCTION( vsp::GetFeaPolyBeamSegNormal ), asCALL_CDECL );
+    assert( r >= 0 );
+    r = se->RegisterGlobalFunction( "array<string>@+ GetFeaPolyBeamWarnings( const string & in pbeam_id )", asMETHOD( ScriptMgrSingleton, GetFeaPolyBeamWarnings ), asCALL_THISCALL_ASGLOBAL, &ScriptMgr );
+    assert( r >= 0 );
 
     r = se->RegisterGlobalFunction( "int GetFeaPolySparNumPt( const string & in pspar_id )", asFUNCTION( vsp::GetFeaPolySparNumPt ), asCALL_CDECL );
     assert( r >= 0 );
@@ -9524,6 +9528,12 @@ CScriptArray* ScriptMgrSingleton::GetFeaPropertyIDVec()
 CScriptArray* ScriptMgrSingleton::GetFeaStructIDVec()
 {
     m_ProxyStringArray = vsp::GetFeaStructIDVec( );
+    return GetProxyStringArray();
+}
+
+CScriptArray* ScriptMgrSingleton::GetFeaPolyBeamWarnings( const string & pbeam_id )
+{
+    m_ProxyStringArray = vsp::GetFeaPolyBeamWarnings( pbeam_id );
     return GetProxyStringArray();
 }
 

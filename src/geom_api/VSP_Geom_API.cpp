@@ -7531,6 +7531,39 @@ std::string GetFeaPolyBeamSegProperty( const std::string & pbeam_id, int seg_ind
     return seg->m_FeaPropertyID;
 }
 
+vec3d GetFeaPolyBeamSegNormal( const std::string & pbeam_id, int seg_index, double t )
+{
+    FeaPolyBeam* pbeam = FindFeaPolyBeam( pbeam_id, "GetFeaPolyBeamSegNormal" );
+    if ( !pbeam )
+    {
+        return vec3d();
+    }
+    if ( !pbeam->GetSegment( seg_index ) )
+    {
+        ErrorMgr.AddError( VSP_INDEX_OUT_RANGE, "GetFeaPolyBeamSegNormal::Segment index out of range " + to_string( seg_index ) );
+        return vec3d();
+    }
+    vec3d norm;
+    if ( !pbeam->CompSegNormal( seg_index, t, norm ) )
+    {
+        ErrorMgr.NoError();
+        return vec3d();
+    }
+    ErrorMgr.NoError();
+    return norm;
+}
+
+std::vector < std::string > GetFeaPolyBeamWarnings( const std::string & pbeam_id )
+{
+    FeaPolyBeam* pbeam = FindFeaPolyBeam( pbeam_id, "GetFeaPolyBeamWarnings" );
+    if ( !pbeam )
+    {
+        return std::vector < std::string > ();
+    }
+    ErrorMgr.NoError();
+    return pbeam->GetWarnings();
+}
+
 int GetFeaPolySparNumPt( const std::string & pspar_id )
 {
     FeaPart* part = StructureMgr.GetFeaPart( pspar_id );
