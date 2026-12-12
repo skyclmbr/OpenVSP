@@ -4548,6 +4548,13 @@ void FeaPolyBeam::Update()
         }
     }
 
+    // The part's own cap property is not used in the mesh (each segment has its own), but it is
+    // what the editor and the part list show, so it follows the first segment.
+    if ( !m_SegmentVec.empty() )
+    {
+        m_CapFeaPropertyID = m_SegmentVec[0]->m_FeaPropertyID;
+    }
+
     FeaPart::Update();
 }
 

@@ -2290,6 +2290,21 @@ void StructScreen::UpdateFeaPartBrowser()
                 {
                     cap_prop = prop->GetName();
                 }
+
+                // A poly beam shows its first segment's property, with "+" when its segments use more than one.
+                FeaPolyBeam* pbeam = dynamic_cast < FeaPolyBeam* > ( feaprt_vec[i] );
+                if ( pbeam )
+                {
+                    vector < PolyBeamSegment* > segs = pbeam->GetAllSegments();
+                    for ( size_t k = 1; k < segs.size(); k++ )
+                    {
+                        if ( segs[k]->m_FeaPropertyID != segs[0]->m_FeaPropertyID )
+                        {
+                            cap_prop += " +";
+                            break;
+                        }
+                    }
+                }
             }
             else
             {
