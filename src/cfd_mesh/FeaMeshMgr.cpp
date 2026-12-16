@@ -2577,11 +2577,43 @@ void FeaMeshMgrSingleton::CheckFixPointIntersects()
                             delete p0;
                             delete p1;
                         }
+                    }
+                    else if ( ( *c )->m_BorderFlag && ( *c )->m_SurfA == ( *c )->m_SurfB &&
+                              fxpt.m_SurfInd[j].size() == 1 && fxpt.m_SurfInd[j][0] >= 0 &&
+                              ( *c )->m_SurfA == m_SurfVec[fxpt.m_SurfInd[j][0]] )
+                    {
+                        // A border chain with the same surface on both sides is an open edge of
+                        // that surface, such as the end of a Stack with no end cap.  A fixed point
+                        // there lies on one patch only, so SetFixPointBorderNodes does not see it,
+                        // and the edge is meshed from its own coarse tessellation.  Split the edge
+                        // at the fixed point so that it becomes a node of the edge.  A line
+                        // subsurface placed on the edge is meshed as this chain too (see
+                        // CheckSubSurfBorderIntersect), so this also puts the point on its beams.
+                        Surf* surf = ( *c )->m_SurfA;
+                        vec2d puw = FixPointPatchUW( surf, fxpt.m_UW );
 
-                        if ( split )
+                        if ( surf->ValidUW( puw ) &&
+                             surf->GetSurfCore()->UWPointOnBorder( puw[0], puw[1], 1.0e-6 ) != SurfCore::NOBNDY )
                         {
-                            break;
+                            Puw* pe = new Puw( surf, puw );
+
+                            if ( ( *c )->AddBorderSplit( pe ) )
+                            {
+                                GetMeshPtr()->m_FixPntVec[n].m_BorderFlag[j] = INTERSECT_FIX_POINT;
+
+                                string fix_point_name = GetMeshPtr()->m_FeaPartNameVec[fxpt.m_FeaPartIndex];
+                                string message = "\tOpen Edge Point Set for " + fix_point_name + "\n";
+                                addOutputText( message );
+                                split = true;
+                            }
+
+                            delete pe;
                         }
+                    }
+
+                    if ( split )
+                    {
+                        break;
                     }
                 }
             }
