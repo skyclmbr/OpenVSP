@@ -14,6 +14,8 @@
 #include "ScreenMgr.h"
 #include "ScreenBase.h"
 
+class FeaStructure;
+
 class FeaPartEditScreen : public BasicScreen
 {
 public:
@@ -23,6 +25,7 @@ public:
     virtual bool Update();
     virtual void Show();
     virtual void GuiDeviceCallBack( GuiDevice* device );
+    void SelectFirstIndividualizedPart( FeaStructure* structure, int nparts_before );
     virtual void CloseCallBack( Fl_Widget *w );
 
     virtual void CallBack( Fl_Widget* w );

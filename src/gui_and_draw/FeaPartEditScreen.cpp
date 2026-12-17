@@ -3259,6 +3259,17 @@ bool FeaPartEditScreen::Update()
     return true;
 }
 
+// After an array part is individualized, the array is removed and its members are
+// appended to the end of the part list.  Point the current part at the first member
+// so the editor shows a live part instead of whatever slid into the array's slot.
+void FeaPartEditScreen::SelectFirstIndividualizedPart( FeaStructure* structure, int nparts_before )
+{
+    if ( structure && structure->NumFeaParts() > 0 )
+    {
+        StructureMgr.SetCurrPartIndex( std::min( nparts_before - 1, structure->NumFeaParts() - 1 ) );
+    }
+}
+
 void FeaPartEditScreen::GuiDeviceCallBack( GuiDevice* device )
 {
     assert( m_ScreenMgr );
@@ -3414,7 +3425,14 @@ void FeaPartEditScreen::GuiDeviceCallBack( GuiDevice* device )
             {
                 if ( feaprt->GetType() == vsp::FEA_RIB_ARRAY )
                 {
+                    // The array is deleted and replaced by individual ribs appended
+                    // to the end of the part list.  Drop the now-dangling pointer so
+                    // the type checks further down this callback do not touch freed
+                    // memory, and select the first new rib.
+                    int nbefore = structure->NumFeaParts();
                     structure->IndividualizeRibArray( StructureMgr.GetCurrPartIndex() );
+                    feaprt = nullptr;
+                    SelectFirstIndividualizedPart( structure, nbefore );
                 }
             }
         }
@@ -3424,7 +3442,10 @@ void FeaPartEditScreen::GuiDeviceCallBack( GuiDevice* device )
             {
                 if ( feaprt->GetType() == vsp::FEA_SLICE_ARRAY )
                 {
+                    int nbefore = structure->NumFeaParts();
                     structure->IndividualizeSliceArray( StructureMgr.GetCurrPartIndex() );
+                    feaprt = nullptr;
+                    SelectFirstIndividualizedPart( structure, nbefore );
                 }
             }
         }
@@ -3434,7 +3455,14 @@ void FeaPartEditScreen::GuiDeviceCallBack( GuiDevice* device )
             {
                 if ( subsurf->GetType() == vsp::SS_LINE_ARRAY )
                 {
+                    int nbefore = structure->NumFeaSubSurfs();
                     structure->IndividualizeSSLineArray( StructureMgr.GetCurrPartIndex() - structure->NumFeaParts() );
+                    subsurf = nullptr;
+                    if ( structure->NumFeaSubSurfs() >= nbefore )
+                    {
+                        // New lines are appended to the end; select the first one.
+                        StructureMgr.SetCurrPartIndex( structure->NumFeaParts() + nbefore - 1 );
+                    }
                 }
             }
         }
