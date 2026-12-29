@@ -3345,6 +3345,27 @@ void FeaMeshMgrSingleton::TagFeaNodes()
         GetMeshPtr()->m_FeaNodeVecUsed[i] = pnCloud.UsedNode( i );
     }
 
+    // Mark the point groups that an exported element is built on.  A beam's mid node is not: NASTRAN
+    // writes beams as two-node CBARs, so a spider point there would be a gridpoint with no element.
+    vector < bool > elem_attached( GetMeshPtr()->m_FeaNodeVec.size(), false );
+    for ( int j = 0; j < nelem_loaded; j++ )
+    {
+        FeaElement* elem = GetMeshPtr()->m_FeaElementVec[j];
+        int nattach = (int)elem->m_Corners.size();
+        if ( elem->GetElementType() != FeaElement::FEA_BEAM )
+        {
+            nattach += (int)elem->m_Mids.size();
+        }
+        for ( int n = elem_node_start[j]; n < elem_node_start[j] + nattach && n < elem_node_start[j + 1]; n++ )
+        {
+            int ibase = pnCloud.GetNodeBaseIndex( n );
+            if ( ibase >= 0 && ibase < (int)elem_attached.size() )
+            {
+                elem_attached[ ibase ] = true;
+            }
+        }
+    }
+
     // Count fixed points for additional offset.
     long long int fixptoffset = 0;
     for ( size_t j = 0; j < GetMeshPtr()->m_NumFeaFixPoints; j++ )
@@ -3543,7 +3564,11 @@ void FeaMeshMgrSingleton::TagFeaNodes()
                 for ( int i = 0; i < (int)results_vec.size(); i++ )
                 {
                     int ires = results_vec[i];
+                    // Skip a beam's mid node (no element in NASTRAN) and another fixed point's node
+                    // (that would tie two joints together and write its gridpoint twice).
                     if (  GetMeshPtr()->m_FeaNodeVecUsed[ ires ] &&
+                          elem_attached[ ires ] &&
+                          !GetMeshPtr()->m_FeaNodeVec[ ires ]->m_FixedPointFlag &&
                           GetMeshPtr()->m_FeaNodeVec[ ires ]->HasTag( fxpt.m_FeaParentPartIndex ) )
                     {
                         keep_vec.push_back( ires );
