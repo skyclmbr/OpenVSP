@@ -1034,3 +1034,157 @@ void APITestSuite::TestEditXSec()
 
     printf( "COMPLETE\n" );
 }
+
+// The NASTRAN cards named card, each as its fields, with continuation lines joined on.
+static vector < vector < string > > ReadNastranCards( const string &fname, const string &card )
+{
+    vector < vector < string > > cards;
+    FILE *fp = fopen( fname.c_str(), "r" );
+    if ( !fp )
+    {
+        return cards;
+    }
+
+    char buf[1024];
+    bool in_card = false;
+    while ( fgets( buf, sizeof( buf ), fp ) )
+    {
+        vector < string > fields;
+        string field;
+        for ( const char *c = buf; *c; c++ )
+        {
+            if ( *c == ',' || *c == '\n' )
+            {
+                fields.push_back( field );
+                field.clear();
+            }
+            else if ( *c != ' ' )
+            {
+                field += *c;
+            }
+        }
+
+        if ( fields.size() > 1 && fields[0].empty() )
+        {
+            if ( in_card )
+            {
+                cards.back().resize( 9 );
+                cards.back().insert( cards.back().end(), fields.begin() + 1, fields.end() );
+            }
+            continue;
+        }
+
+        in_card = !fields.empty() && fields[0] == card;
+        if ( in_card )
+        {
+            cards.push_back( fields );
+        }
+    }
+    fclose( fp );
+    return cards;
+}
+
+// A laminate shell is written to NASTRAN with membrane, bending, shear and coupling materials of its own.
+void APITestSuite::TestFEALaminateExport()
+{
+    printf( "APITestSuite::TestFEALaminateExport()\n" );
+
+    vsp::VSPCheckSetup();
+    vsp::VSPRenew();
+
+    string pod_id = vsp::AddGeom( "POD" );
+    int struct_ind = vsp::AddFeaStruct( pod_id );
+    string veh_id = vsp::FindContainer( "Vehicle", 0 );
+    vsp::SetParmVal( vsp::FindParm( veh_id, "StructUnit", "FeaStructure" ), vsp::BIN_UNIT );
+    string omit_id = vsp::FindParm( veh_id, "LaminateOmitMID4", "FeaStructure" );
+    TEST_ASSERT( !omit_id.empty() );
+    TEST_ASSERT_DELTA( vsp::GetParmVal( omit_id ), 0.0, TEST_TOL );
+
+    string face_id = vsp::AddFeaMaterial();
+    vsp::SetParmVal( vsp::FindParm( face_id, "FeaMaterialType", "FeaMaterial" ), vsp::FEA_ISOTROPIC );
+    vsp::SetParmVal( vsp::FindParm( face_id, "ModulusUnit", "FeaMaterial" ), vsp::PRES_UNIT_PSI );
+    vsp::SetParmVal( vsp::FindParm( face_id, "ElasticModulus", "FeaMaterial" ), 1.0e7 );
+    vsp::SetParmVal( vsp::FindParm( face_id, "PoissonRatio", "FeaMaterial" ), 0.33 );
+
+    string core_id = vsp::AddFeaMaterial();
+    vsp::SetParmVal( vsp::FindParm( core_id, "FeaMaterialType", "FeaMaterial" ), vsp::FEA_ENG_ORTHO );
+    vsp::SetParmVal( vsp::FindParm( core_id, "ModulusUnit", "FeaMaterial" ), vsp::PRES_UNIT_PSI );
+    const char *names[] = { "E1", "E2", "E3", "nu12", "nu13", "nu23", "G12", "G13", "G23" };
+    const double vals[] = { 100, 100, 100, 0.1, 0.1, 0.1, 100, 21000, 11000 };
+    for ( int i = 0; i < 9; i++ )
+    {
+        TEST_ASSERT_DELTA( vsp::SetParmVal( vsp::FindParm( core_id, names[i], "FeaMaterial" ), vals[i] ), vals[i], TEST_TOL );
+    }
+
+    string lam_id = vsp::AddFeaMaterial();
+    vsp::SetParmVal( vsp::FindParm( lam_id, "FeaMaterialType", "FeaMaterial" ), vsp::FEA_LAMINATE );
+    vsp::SetParmVal( vsp::FindParm( lam_id, "LengthUnit", "FeaMaterial" ), vsp::LEN_IN );
+    vsp::Update();
+    while ( vsp::NumFeaLayers( lam_id ) < 3 )
+    {
+        vsp::AddFeaLayer( lam_id );
+    }
+    const double thick[] = { 0.1, 1.0, 0.039 };
+    for ( int i = 0; i < 3; i++ )
+    {
+        string lay_id = vsp::GetFeaLayerIDVec( lam_id )[i];
+        vsp::SetFeaLayerMaterialID( lay_id, i == 1 ? core_id : face_id );
+        vsp::SetParmVal( vsp::FindParm( lay_id, "Thickness", "FeaLayer" ), thick[i] );
+    }
+
+    string prop_id = vsp::AddFeaProperty();
+    vsp::SetFeaPropertyMaterialID( prop_id, lam_id );
+    for ( const string &part_id : vsp::GetFeaPartIDVec( vsp::GetFeaStructID( pod_id, struct_ind ) ) )
+    {
+        vsp::SetFeaPartPropertyID( part_id, prop_id );
+    }
+    vsp::Update();
+    TEST_ASSERT( !vsp::ErrorMgr.PopErrorAndPrint( stdout ) );
+
+    vsp::SetFeaMeshVal( pod_id, struct_ind, vsp::CFD_MAX_EDGE_LEN, 1.0 );
+    vsp::SetFeaMeshVal( pod_id, struct_ind, vsp::CFD_MIN_EDGE_LEN, 0.5 );
+    vsp::SetFeaMeshFileName( pod_id, struct_ind, vsp::FEA_NASTRAN_FILE_NAME, "apitest_FEALaminate.dat" );
+
+    for ( int omit = 0; omit < 2; omit++ )
+    {
+        vsp::SetParmVal( omit_id, omit );
+        vsp::Update();
+        vsp::ComputeFeaMesh( pod_id, struct_ind, vsp::FEA_NASTRAN_FILE_NAME );
+        TEST_ASSERT( !vsp::ErrorMgr.PopErrorAndPrint( stdout ) );
+
+        // Properties and materials are written ahead of the mesh, in the .bdf file.
+        auto pshell = ReadNastranCards( "apitest_FEALaminate.bdf", "PSHELL" );
+        auto mat2 = ReadNastranCards( "apitest_FEALaminate.bdf", "MAT2" );
+        auto mat8 = ReadNastranCards( "apitest_FEALaminate.bdf", "MAT8" );
+        TEST_ASSERT( pshell.size() == 1 );
+        TEST_ASSERT( mat2.size() == ( omit ? 2 : 3 ) );
+        TEST_ASSERT( mat8.size() == 1 );
+        if ( pshell.size() != 1 || mat2.size() != ( omit ? 2 : 3 ) || mat8.size() != 1 || pshell[0].size() < 12 )
+        {
+            continue;
+        }
+
+        const vector < string > &ps = pshell[0];
+        TEST_ASSERT_DELTA( atof( ps[3].c_str() ), 1.139, 1e-6 );
+        TEST_ASSERT_DELTA( atof( ps[5].c_str() ), 1.0, 1e-12 );
+        TEST_ASSERT_DELTA( atof( ps[7].c_str() ), 1.0, 1e-12 );
+        TEST_ASSERT_DELTA( atof( ps[9].c_str() ), -0.5695, 1e-5 );
+        TEST_ASSERT_DELTA( atof( ps[10].c_str() ), 0.5695, 1e-5 );
+        TEST_ASSERT( ps[2] == mat2[0][1] );
+        TEST_ASSERT( ps[4] == mat2[1][1] );
+        TEST_ASSERT( ps[6] == mat8[0][1] );
+        TEST_ASSERT( ps[2] != ps[4] && ps[4] != ps[6] && ps[2] != ps[6] );
+        TEST_ASSERT( ps[11] == ( omit ? string() : mat2[2][1] ) );
+
+        TEST_ASSERT_DELTA( atof( mat2[0][2].c_str() ), 1369597, 2 );
+        TEST_ASSERT_DELTA( atof( mat2[1][2].c_str() ), omit ? 2932957 : 3542820, 2 );
+        TEST_ASSERT_DELTA( atof( mat8[0][6].c_str() ), 21199, 1 );
+        TEST_ASSERT_DELTA( atof( mat8[0][7].c_str() ), 11106, 1 );
+        if ( !omit )
+        {
+            TEST_ASSERT_DELTA( atof( mat2[2][2].c_str() ), 263829, 1 );
+        }
+    }
+
+    vsp::SetParmVal( omit_id, 0 );
+}

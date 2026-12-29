@@ -40,6 +40,8 @@ public:
         TEST_ADD( UtilTestSuite::NumbersTest )
         TEST_ADD( UtilTestSuite::UnformattedFileTest )
         TEST_ADD( UtilTestSuite::ViscosityConversionTest )
+        TEST_ADD( UtilTestSuite::NasRealTest )
+        TEST_ADD( UtilTestSuite::LaminateShellTest )
     }
 
 private:
@@ -57,6 +59,8 @@ private:
     void FastFormatTest();
     void NumbersTest();
     void ViscosityConversionTest();
+    void NasRealTest();
+    void LaminateShellTest();
 
     static void WritePntVecs( const vector< vector< vec3d > > & pnt_vecs, const string &file_name );
     void WriteCurve( VspCurve& crv, const string &file_name );

@@ -40,6 +40,7 @@ public:
         TEST_ADD( APITestSuite::TestFailedReadKeepsModel )
         // FEA Mesh
         TEST_ADD( APITestSuite::TestFEAMesh )
+        TEST_ADD( APITestSuite::TestFEALaminateExport )
         // XSec
         TEST_ADD( APITestSuite::TestEditXSec )
     }
@@ -65,6 +66,7 @@ private:
     void TestFailedReadKeepsModel();
     // FEA Mesh
     void TestFEAMesh();
+    void TestFEALaminateExport();
     // XSec
     void TestEditXSec();
 };

@@ -735,7 +735,7 @@ void SimpleFeaProperty::CopyFrom( FeaProperty* fea_prop, const vector < string >
     }
 }
 
-void SimpleFeaProperty::WriteNASTRAN( FILE* fp, int prop_id ) const
+void SimpleFeaProperty::WriteNASTRAN( FILE* fp, int prop_id, const SimpleFeaMaterial* mat, int num_mat, bool omit_mid4 ) const
 {
     if ( !m_Used )
     {
@@ -743,7 +743,28 @@ void SimpleFeaProperty::WriteNASTRAN( FILE* fp, int prop_id ) const
     }
 
     fprintf( fp, "$ %s using %s\n", m_Name.c_str(), m_MaterialName.c_str() );
-    if ( m_FeaPropertyType == vsp::FEA_SHELL )
+    if ( m_FeaPropertyType == vsp::FEA_SHELL && mat && mat->m_LaminateShell.IsValid() )
+    {
+        const LaminateShell &shell = mat->m_LaminateShell;
+        const int id = m_SimpleFeaMatIndex + 1;
+        const string one = NasReal( 1.0 );
+
+        // The stiffnesses already account for the layers, so 12I/T^3 and TS/T are 1.  Blank TS/T would mean 5/6.
+        fprintf( fp, "PSHELL  ,%8d,%8d,%s,%8d,%s,%8d,%s,        ,\n        ,%s,%s,", prop_id,
+                 id, NasReal( shell.m_Thickness ).c_str(),
+                 SimpleFeaMaterial::LaminateMID( id, num_mat, 2 ), one.c_str(),
+                 SimpleFeaMaterial::LaminateMID( id, num_mat, 3 ), one.c_str(),
+                 NasReal( -0.5 * shell.m_Thickness ).c_str(), NasReal( 0.5 * shell.m_Thickness ).c_str() );
+        if ( shell.IsCoupled() && !omit_mid4 )
+        {
+            fprintf( fp, "%8d\n", SimpleFeaMaterial::LaminateMID( id, num_mat, 4 ) );
+        }
+        else
+        {
+            fprintf( fp, "        \n" );
+        }
+    }
+    else if ( m_FeaPropertyType == vsp::FEA_SHELL )
     {
         string format_string = "PSHELL  ,%8d,%8d," + NasFmt( m_Thickness ) + ",%8d,        ,%8d,        ,        ,\n        ,        ,        ,        \n";
 
@@ -875,13 +896,81 @@ void SimpleFeaMaterial::CopyFrom( FeaMaterial* fea_mat )
         m_Name = fea_mat->GetName();
         m_Used = false;
         m_ID = fea_mat->GetID();
+
+        fea_mat->GetLaminateShell( m_LaminateShell );
     }
 }
 
-void SimpleFeaMaterial::WriteNASTRAN( FILE* fp, int mat_id ) const
+// G has rows and columns x, y, xy.
+static void WriteMAT2( FILE* fp, int mat_id, const Eigen::Matrix3d &G, double rho, const Eigen::Vector3d &alpha )
+{
+    fprintf( fp, "MAT2    ,%8d,%s,%s,%s,%s,%s,%s,%s,\n        ,%s,%s,%s\n", mat_id,
+             NasReal( G( 0, 0 ) ).c_str(), NasReal( G( 0, 1 ) ).c_str(), NasReal( G( 0, 2 ) ).c_str(),
+             NasReal( G( 1, 1 ) ).c_str(), NasReal( G( 1, 2 ) ).c_str(), NasReal( G( 2, 2 ) ).c_str(),
+             NasReal( rho ).c_str(),
+             NasReal( alpha( 0 ) ).c_str(), NasReal( alpha( 1 ) ).c_str(), NasReal( alpha( 2 ) ).c_str() );
+}
+
+// Drop the roundoff left where terms cancel.
+template < typename Derived >
+static typename Derived::PlainObject DropRoundoff( const Eigen::MatrixBase < Derived > &m )
+{
+    const double tol = 1e-9 * m.cwiseAbs().maxCoeff();
+    return m.unaryExpr( [tol]( double v ) { return std::abs( v ) < tol ? 0.0 : v; } );
+}
+
+void SimpleFeaMaterial::WriteLaminateNASTRAN( FILE* fp, int mat_id, int num_mat, bool omit_mid4 ) const
+{
+    const LaminateShell &shell = m_LaminateShell;
+    const double t = shell.m_Thickness;
+    const bool mid4 = shell.IsCoupled() && !omit_mid4;
+
+    fprintf( fp, "$ %s\n", m_Name.c_str() );
+    WriteMAT2( fp, mat_id, DropRoundoff( shell.m_A / t ), shell.m_Density, DropRoundoff( shell.m_AlphaA ) );
+
+    fprintf( fp, "$ %s bending\n", m_Name.c_str() );
+    const Eigen::Matrix3d D = mid4 ? shell.m_D : shell.ReducedD();
+    WriteMAT2( fp, LaminateMID( mat_id, num_mat, 2 ), DropRoundoff( D * 12.0 / ( t * t * t ) ), 0.0,
+               DropRoundoff( shell.m_AlphaD ) );
+
+    fprintf( fp, "$ %s transverse shear\n", m_Name.c_str() );
+    const Eigen::Matrix2d H = shell.m_H / t;
+    if ( shell.IsShearCoupled() )
+    {
+        // Only the xz, yz terms G11, G12 and G22 are used.
+        fprintf( fp, "MAT2    ,%8d,%s,%s,        ,%s\n", LaminateMID( mat_id, num_mat, 3 ),
+                 NasReal( H( 0, 0 ) ).c_str(), NasReal( H( 0, 1 ) ).c_str(), NasReal( H( 1, 1 ) ).c_str() );
+    }
+    else
+    {
+        // Only G1Z and G2Z are used, but solvers check that the in-plane terms are there.
+        const string e = NasReal( 0.01 * std::min( H( 0, 0 ), H( 1, 1 ) ) );
+        fprintf( fp, "MAT8    ,%8d,%s,%s,%s,%s,%s,%s\n", LaminateMID( mat_id, num_mat, 3 ),
+                 e.c_str(), e.c_str(), NasReal( 0.0 ).c_str(), e.c_str(),
+                 NasReal( H( 0, 0 ) ).c_str(), NasReal( H( 1, 1 ) ).c_str() );
+    }
+
+    if ( mid4 )
+    {
+        // NASTRAN takes curvature with the opposite sign, so G4 = -B / t^2.
+        fprintf( fp, "$ %s membrane-bending coupling\n", m_Name.c_str() );
+        WriteMAT2( fp, LaminateMID( mat_id, num_mat, 4 ), DropRoundoff( -shell.m_B / ( t * t ) ), 0.0,
+                   DropRoundoff( shell.m_AlphaB ) );
+    }
+
+    fprintf( fp, "\n" );
+}
+
+void SimpleFeaMaterial::WriteNASTRAN( FILE* fp, int mat_id, int num_mat, bool omit_mid4 ) const
 {
     if ( !m_Used )
     {
+        return;
+    }
+
+    if ( m_LaminateShell.IsValid() )
+    {
+        WriteLaminateNASTRAN( fp, mat_id, num_mat, omit_mid4 );
         return;
     }
 

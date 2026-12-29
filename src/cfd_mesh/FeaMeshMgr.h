@@ -266,6 +266,7 @@ protected:
 
     vector < SimpleFeaProperty > m_SimplePropertyVec;
     vector < SimpleFeaMaterial > m_SimpleMaterialVec;
+    bool m_LaminateOmitMID4 = false;
 
     bool m_FeaMeshInProgress;
     bool m_CADOnlyFlag; // Indicates that only meshing should be performed, but the surfaces are still exported

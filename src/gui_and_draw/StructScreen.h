@@ -130,6 +130,7 @@ private:
     TriggerButton m_WikiLinkButton;
     Choice m_ModelUnitChoice;
     Choice m_StructUnitChoice;
+    ToggleButton m_LaminateOmitMID4Toggle;
     Choice m_GeomChoice;
     Choice m_SurfSel;
     TriggerButton m_AddFeaStructButton;

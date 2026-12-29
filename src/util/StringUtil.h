@@ -51,6 +51,9 @@ string truncateFileName( const string &fn, int len );
 
 string NasFmt( double input );
 
+// Write input in at most 8 characters, a NASTRAN small field, keeping as many digits as fit.  Padded to 8.
+string NasReal( double input );
+
 // Append input as printf writes it with the format NasFmt( input ) returns.
 void AppendNas( string &out, double input );
 

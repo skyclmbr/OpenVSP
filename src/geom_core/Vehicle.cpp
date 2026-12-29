@@ -356,6 +356,9 @@ Vehicle::Vehicle()
     m_StructUnit.Init( "StructUnit", "FeaStructure", this, vsp::BFT_UNIT, vsp::SI_UNIT, vsp::BIN_UNIT );
     m_StructUnit.SetDescript( "Unit System for output FEA Structures" );
 
+    m_LaminateOmitMID4.Init( "LaminateOmitMID4", "FeaStructure", this, false, false, true );
+    m_LaminateOmitMID4.SetDescript( "Write unsymmetric laminates to NASTRAN without PSHELL MID4, with the bending stiffness reduced to suit.  For solvers that do not accept MID4 on every shell element" );
+
     m_NumMassSlices.Init( "NumMassSlices", "MassProperties", this, 20, 10, 200 );
     m_NumMassSlices.SetDescript( "Number of slices used to display mesh" );
 

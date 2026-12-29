@@ -7,6 +7,7 @@
 
 #include <cmath>
 
+#include "LaminateShell.h"
 #include "UtilTestSuite.h"
 #include "UnformattedFile.h"
 
@@ -1183,4 +1184,168 @@ void UtilTestSuite::ViscosityConversionTest()
     TEST_ASSERT_DELTA( ConvertKineVis( 10.7639, vsp::PD_UNITS_IMPERIAL, vsp::PD_UNITS_METRIC ), 1.0, 1e-9 );
     TEST_ASSERT_DELTA( ConvertKineVis( 1.0, vsp::PD_UNITS_METRIC, vsp::PD_UNITS_IMPERIAL ), 10.7639, 1e-9 );
     TEST_ASSERT_DELTA( ConvertKineVis( 2.0, vsp::PD_UNITS_IMPERIAL, vsp::PD_UNITS_IMPERIAL ), 2.0, 1e-12 );
+}
+
+// NASTRAN small fields hold 8 characters, and a real needs a decimal point.  A sign and exponent leave few digits.
+void UtilTestSuite::NasRealTest()
+{
+    TEST_ASSERT( StringUtil::NasReal( 0.0 ) == "      0." );
+    TEST_ASSERT( StringUtil::NasReal( 1.0 ) == "1.000000" );
+    TEST_ASSERT( StringUtil::NasReal( -0.25 ) == "-0.25000" );
+    TEST_ASSERT( StringUtil::NasReal( -263828.7 ) == "-263829." );
+    TEST_ASSERT( StringUtil::NasReal( 11222085.1 ) == "1.1222e7" );
+
+    for ( int e = -30; e <= 30; e++ )
+    {
+        for ( double sign = -1.0; sign <= 1.0; sign += 2.0 )
+        {
+            const double v = sign * 1.23456789 * std::pow( 10.0, e );
+            const string str = StringUtil::NasReal( v );
+            TEST_ASSERT( str.size() == 8 );
+            TEST_ASSERT( str.find( '.' ) != string::npos );
+            TEST_ASSERT_DELTA( strtod( str.c_str(), nullptr ) / v, 1.0, e > -10 ? 5e-3 : 3e-2 );
+        }
+    }
+}
+
+static LaminatePly IsoPly( double t, double E, double nu )
+{
+    LaminatePly ply;
+    ply.m_Thickness = t;
+    ply.m_E1 = E;
+    ply.m_E2 = E;
+    ply.m_nu12 = nu;
+    ply.m_G12 = E / ( 2.0 * ( 1.0 + nu ) );
+    ply.m_G13 = ply.m_G12;
+    ply.m_G23 = ply.m_G12;
+    ply.m_A1 = 13e-6;
+    ply.m_A2 = 13e-6;
+    return ply;
+}
+
+static LaminatePly CorePly( double t )
+{
+    LaminatePly ply;
+    ply.m_Thickness = t;
+    ply.m_E1 = 100.0;
+    ply.m_E2 = 100.0;
+    ply.m_nu12 = 0.1;
+    ply.m_G12 = 100.0;
+    ply.m_G13 = 21000.0;
+    ply.m_G23 = 11000.0;
+    return ply;
+}
+
+static LaminatePly CarbonPly( double t, double theta )
+{
+    LaminatePly ply;
+    ply.m_Thickness = t;
+    ply.m_Theta = theta;
+    ply.m_E1 = 20e6;
+    ply.m_E2 = 1e6;
+    ply.m_nu12 = 0.3;
+    ply.m_G12 = 0.7e6;
+    ply.m_G13 = 0.7e6;
+    ply.m_G23 = 0.4e6;
+    ply.m_A2 = 15e-6;
+    return ply;
+}
+
+// Sandwich and solid sections against hand values, and rotated plies against their symmetries.
+void UtilTestSuite::LaminateShellTest()
+{
+    const double E = 1.0e7;
+    const double nu = 0.33;
+    LaminateShell lam;
+
+    //==== Symmetric Sandwich ====//
+    TEST_ASSERT( lam.Compute( { IsoPly( 0.02, E, nu ), CorePly( 0.46 ), IsoPly( 0.02, E, nu ) } ) );
+    double t = lam.m_Thickness;
+    double t3 = t * t * t;
+    TEST_ASSERT( !lam.IsCoupled() );
+    TEST_ASSERT( !lam.IsShearCoupled() );
+    TEST_ASSERT_DELTA( t, 0.5, 1e-12 );
+    TEST_ASSERT_DELTA( lam.m_A( 0, 0 ) / t, 897860, 1 );
+    TEST_ASSERT_DELTA( lam.m_A( 0, 1 ) / t, 296272, 1 );
+    TEST_ASSERT_DELTA( lam.m_A( 2, 2 ) / t, 300844, 1 );
+    TEST_ASSERT_DELTA( lam.m_D( 0, 0 ), 25871.5, 0.1 );
+    TEST_ASSERT_DELTA( lam.m_D( 0, 0 ) * 12.0 / t3, 2483661, 1 );
+    TEST_ASSERT_DELTA( lam.m_D( 0, 1 ) * 12.0 / t3, 819590, 1 );
+    TEST_ASSERT_DELTA( lam.m_D( 2, 2 ) * 12.0 / t3, 832078, 1 );
+    TEST_ASSERT_DELTA( lam.m_H( 0, 0 ) / t, 21057, 1 );
+    TEST_ASSERT_DELTA( lam.m_H( 1, 1 ) / t, 11031, 1 );
+    TEST_ASSERT( lam.ReducedD().isApprox( lam.m_D ) );
+
+    //==== Unsymmetric Sandwich, Thick Face on the -z Side ====//
+    TEST_ASSERT( lam.Compute( { IsoPly( 0.1, E, nu ), CorePly( 1.0 ), IsoPly( 0.039, E, nu ) } ) );
+    t = lam.m_Thickness;
+    t3 = t * t * t;
+    TEST_ASSERT( lam.IsCoupled() );
+    TEST_ASSERT_DELTA( t, 1.139, 1e-12 );
+    TEST_ASSERT_DELTA( lam.m_A( 0, 0 ) / t, 1369597, 1 );
+    TEST_ASSERT_DELTA( lam.m_A( 0, 1 ) / t, 451947, 1 );
+    TEST_ASSERT_DELTA( lam.m_A( 2, 2 ) / t, 458873, 1 );
+    TEST_ASSERT_DELTA( lam.m_D( 0, 0 ), 436253.6, 0.1 );
+    const Eigen::Matrix3d Ds = lam.ReducedD();
+    TEST_ASSERT_DELTA( Ds( 0, 0 ), 361156.6, 0.1 );
+    TEST_ASSERT_DELTA( Ds( 0, 0 ) * 12.0 / t3, 2932957, 1 );
+    TEST_ASSERT_DELTA( Ds( 0, 1 ) * 12.0 / t3, 967848, 1 );
+    TEST_ASSERT_DELTA( Ds( 2, 2 ) * 12.0 / t3, 982619, 1 );
+    TEST_ASSERT_DELTA( lam.m_H( 0, 0 ) / t, 21199, 1 );
+    TEST_ASSERT_DELTA( lam.m_H( 1, 1 ) / t, 11106, 1 );
+    TEST_ASSERT_DELTA( lam.m_B( 0, 0 ) / ( t * t ), -263829, 1 );
+    TEST_ASSERT_DELTA( lam.m_B( 0, 1 ) / ( t * t ), -87064, 1 );
+    TEST_ASSERT_DELTA( lam.m_B( 2, 2 ) / ( t * t ), -88381, 1 );
+    // The core does not expand, but is too soft to matter.
+    TEST_ASSERT_DELTA( lam.m_AlphaA( 0 ), 13e-6, 1e-8 );
+    TEST_ASSERT_DELTA( lam.m_AlphaB( 0 ), 13e-6, 1e-8 );
+    TEST_ASSERT_DELTA( lam.m_AlphaD( 1 ), 13e-6, 1e-8 );
+
+    //==== One Isotropic Layer ====//
+    TEST_ASSERT( lam.Compute( { IsoPly( 0.1, E, nu ) } ) );
+    t = lam.m_Thickness;
+    TEST_ASSERT( !lam.IsCoupled() );
+    TEST_ASSERT_DELTA( lam.m_A( 0, 0 ) / t, 11222085, 1 );
+    TEST_ASSERT_DELTA( lam.m_D( 0, 0 ) * 12.0 / ( t * t * t ), 11222085, 1 );
+    TEST_ASSERT_DELTA( lam.m_H( 0, 0 ) / t, 3132832, 1 );
+    TEST_ASSERT_DELTA( lam.m_H( 1, 1 ) / t, 3132832, 1 );
+
+    //==== 0/90 ====//
+    TEST_ASSERT( lam.Compute( { CarbonPly( 0.05, 0 ), CarbonPly( 0.05, 90 ) } ) );
+    TEST_ASSERT( lam.IsCoupled() );
+    TEST_ASSERT( !lam.IsShearCoupled() );
+    TEST_ASSERT_DELTA( lam.m_A( 0, 0 ) / lam.m_A( 1, 1 ), 1.0, 1e-9 );
+    TEST_ASSERT_DELTA( lam.m_B( 0, 0 ) / lam.m_B( 1, 1 ), -1.0, 1e-9 );
+    TEST_ASSERT( lam.m_B( 0, 0 ) < 0.0 );    // The 0 deg ply is on the -z side.
+    TEST_ASSERT_DELTA( lam.m_A( 0, 2 ), 0.0, 1e-6 );
+    TEST_ASSERT_DELTA( lam.m_H( 0, 0 ) / lam.m_H( 1, 1 ), 1.0, 1e-9 );
+
+    //==== One Ply at 30 deg ====//
+    // Qbar16 and Qbar26 are positive for a ply turned toward +y from x.
+    TEST_ASSERT( lam.Compute( { CarbonPly( 0.1, 30 ) } ) );
+    TEST_ASSERT( lam.IsShearCoupled() );
+    TEST_ASSERT_DELTA( lam.m_A( 0, 0 ) / lam.m_Thickness, 12001644.9, 1 );
+    TEST_ASSERT_DELTA( lam.m_A( 0, 2 ) / lam.m_Thickness, 6047454.1, 1 );
+    TEST_ASSERT_DELTA( lam.m_A( 1, 2 ) / lam.m_Thickness, 2216977.2, 1 );
+    TEST_ASSERT( lam.m_H( 0, 1 ) > 0.0 );
+
+    //==== +45/-45 ====//
+    TEST_ASSERT( lam.Compute( { CarbonPly( 0.05, 45 ), CarbonPly( 0.05, -45 ) } ) );
+    TEST_ASSERT( lam.IsCoupled() );
+    TEST_ASSERT_DELTA( lam.m_A( 0, 2 ), 0.0, 1e-6 );
+    TEST_ASSERT_DELTA( lam.m_B( 0, 0 ), 0.0, 1e-6 );
+    TEST_ASSERT( lam.m_B( 0, 2 ) < 0.0 );    // The +45 deg ply is on the -z side.
+
+    //==== [45/-45]s Twists When Bent ====//
+    TEST_ASSERT( lam.Compute( { CarbonPly( 0.05, 45 ), CarbonPly( 0.05, -45 ), CarbonPly( 0.05, -45 ), CarbonPly( 0.05, 45 ) } ) );
+    TEST_ASSERT( !lam.IsCoupled() );
+    TEST_ASSERT_DELTA( lam.m_A( 0, 2 ), 0.0, 1e-6 );
+    TEST_ASSERT( lam.m_D( 0, 2 ) > 0.0 );
+
+    //==== Not Usable ====//
+    TEST_ASSERT( !lam.Compute( {} ) );
+    TEST_ASSERT( !lam.IsValid() );
+    LaminatePly none;
+    none.m_Thickness = 0.1;
+    TEST_ASSERT( !lam.Compute( { IsoPly( 0.1, E, nu ), none } ) );
 }

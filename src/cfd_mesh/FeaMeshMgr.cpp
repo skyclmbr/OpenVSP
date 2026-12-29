@@ -380,10 +380,18 @@ void FeaMeshMgrSingleton::TransferPropMatData()
     for ( size_t i = 0; i < fea_mat_vec.size(); i++ )
     {
         fea_mat_vec[i]->Update();
-        m_SimpleMaterialVec[i] = SimpleFeaMaterial();
-        m_SimpleMaterialVec[i].CopyFrom( fea_mat_vec[i] );
         mat_id_vec[i] = fea_mat_vec[i]->GetID();
     }
+
+    // Laminates take their layers' materials, so copy once all are up to date.
+    for ( size_t i = 0; i < fea_mat_vec.size(); i++ )
+    {
+        m_SimpleMaterialVec[i] = SimpleFeaMaterial();
+        m_SimpleMaterialVec[i].CopyFrom( fea_mat_vec[i] );
+    }
+
+    Vehicle *veh = VehicleMgr.GetVehicle();
+    m_LaminateOmitMID4 = veh && veh->m_LaminateOmitMID4();
 
     // Transfer FeaProperty Data
     vector < FeaProperty* > fea_prop_vec = StructureMgr.GetFeaPropertyVec();
@@ -4290,6 +4298,12 @@ void FeaMeshMgrSingleton::WriteCalculixMaterials( FILE* fp )
         for ( unsigned int i = 0; i < m_SimpleMaterialVec.size(); i++ )
         {
             m_SimpleMaterialVec[i].WriteCalculix( fp, i );
+
+            if ( m_SimpleMaterialVec[i].m_Used && m_SimpleMaterialVec[i].m_FeaMaterialType == vsp::FEA_LAMINATE )
+            {
+                addOutputText( "Warning: laminate '" + m_SimpleMaterialVec[i].GetName() + "' written to CalculiX as one averaged "
+                               "material.  Its bending and transverse shear stiffness are not those of the layers.\n" );
+            }
         }
     }
 }
@@ -4473,9 +4487,13 @@ void FeaMeshMgrSingleton::WriteNASTRANProperties( FILE* bdf_fp )
         fprintf( bdf_fp, "\n" );
         fprintf( bdf_fp, "$Properties\n" );
 
+        const vector < SimpleFeaMaterial > &mats = FeaMeshMgr.GetSimpleMaterialVec();
         for ( unsigned int i = 0; i < FeaMeshMgr.GetSimplePropertyVec().size(); i++ )
         {
-            FeaMeshMgr.GetSimplePropertyVec()[i].WriteNASTRAN( bdf_fp, i + 1 );
+            const SimpleFeaProperty &prop = FeaMeshMgr.GetSimplePropertyVec()[i];
+            const int imat = prop.GetSimpFeaMatIndex();
+            const SimpleFeaMaterial *mat = ( imat >= 0 && imat < (int)mats.size() ) ? &mats[imat] : nullptr;
+            prop.WriteNASTRAN( bdf_fp, i + 1, mat, (int)mats.size(), m_LaminateOmitMID4 );
         }
     }
 }
@@ -4488,9 +4506,24 @@ void FeaMeshMgrSingleton::WriteNASTRANMaterials( FILE* bdf_fp )
         fprintf( bdf_fp, "\n" );
         fprintf( bdf_fp, "$Materials\n" );
 
-        for ( unsigned int i = 0; i < FeaMeshMgr.GetSimpleMaterialVec().size(); i++ )
+        const vector < SimpleFeaMaterial > &mats = FeaMeshMgr.GetSimpleMaterialVec();
+        for ( unsigned int i = 0; i < mats.size(); i++ )
         {
-            FeaMeshMgr.GetSimpleMaterialVec()[i].WriteNASTRAN( bdf_fp, i + 1 );
+            mats[i].WriteNASTRAN( bdf_fp, i + 1, (int)mats.size(), m_LaminateOmitMID4 );
+
+            if ( mats[i].m_Used && mats[i].m_FeaMaterialType == vsp::FEA_LAMINATE )
+            {
+                if ( !mats[i].m_LaminateShell.IsValid() )
+                {
+                    addOutputText( "Warning: laminate '" + mats[i].GetName() + "' has a layer without a material or stiffness.  "
+                                   "Written to NASTRAN as one averaged material, so its bending stiffness is wrong.\n" );
+                }
+                else if ( mats[i].m_LaminateShell.IsCoupled() && m_LaminateOmitMID4 )
+                {
+                    addOutputText( "Warning: laminate '" + mats[i].GetName() + "' is unsymmetric.  Written to NASTRAN without "
+                                   "its membrane-bending coupling (MID4), with reduced bending stiffness.\n" );
+                }
+            }
         }
     }
 }

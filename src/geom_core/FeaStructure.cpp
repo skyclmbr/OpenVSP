@@ -8737,6 +8737,42 @@ void FeaMaterial::LaminateTheory3D()
     m_Thickness = ConvertLength( m_Thickness_FEM(), length_unit, m_LengthUnit() );
 }
 
+bool FeaMaterial::GetLaminateShell( LaminateShell &shell ) const
+{
+    shell = LaminateShell();
+
+    if ( m_FeaMaterialType() != vsp::FEA_LAMINATE )
+    {
+        return false;
+    }
+
+    vector < LaminatePly > plies;
+    for ( const FeaLayer *lay : m_LayerVec )
+    {
+        const FeaMaterial *mat = StructureMgr.GetFeaMaterial( lay->m_FeaMaterialID );
+        if ( !mat )
+        {
+            return false;
+        }
+
+        LaminatePly ply;
+        ply.m_Thickness = lay->m_Thickness_FEM();
+        ply.m_Theta = lay->m_Theta();
+        ply.m_E1 = mat->m_E1_FEM();
+        ply.m_E2 = mat->m_E2_FEM();
+        ply.m_nu12 = mat->m_nu12();
+        ply.m_G12 = mat->m_G12_FEM();
+        ply.m_G13 = mat->m_G13_FEM();
+        ply.m_G23 = mat->m_G23_FEM();
+        ply.m_Density = mat->m_MassDensity_FEM();
+        ply.m_A1 = mat->m_A1_FEM();
+        ply.m_A2 = mat->m_A2_FEM();
+        plies.push_back( ply );
+    }
+
+    return shell.Compute( plies );
+}
+
 //////////////////////////////////////////////////////
 //================= FeaConnection ==================//
 //////////////////////////////////////////////////////

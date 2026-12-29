@@ -676,6 +676,7 @@ public:
 
     IntParm m_StructModelUnit;
     IntParm m_StructUnit;
+    BoolParm m_LaminateOmitMID4;
 
     BoolParm m_CopySetsWithGeomsFlag;
 

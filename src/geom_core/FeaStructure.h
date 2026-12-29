@@ -15,6 +15,7 @@
 #ifndef FEASTRUCTURE_INCLUDED_
 #define FEASTRUCTURE_INCLUDED_
 
+#include "LaminateShell.h"
 #include "VspSurf.h"
 #include "Vec3d.h"
 #include "Parm.h"
@@ -1033,6 +1034,10 @@ public:
     void GetAprime( vec6 &aprime ) const;
 
     void LaminateTheory3D();
+
+    // Shell stiffness in FEM units from the layers, first layer on the -z side.  False if this is not a laminate, or
+    // a layer has no material or no stiffness.
+    bool GetLaminateShell( LaminateShell &shell ) const;
 
     Parm m_MassDensity;
     Parm m_ElasticModulus;

@@ -216,6 +216,8 @@ private:
 
 };
 
+class SimpleFeaMaterial;
+
 //=== SimpleFeaProperty ====//
 class SimpleFeaProperty
 {
@@ -243,7 +245,8 @@ class SimpleFeaProperty
 
     void CopyFrom( FeaProperty* fea_prop, const vector < string > &mat_id_vec );
 
-    void WriteNASTRAN( FILE* fp, int id ) const;
+    // mat is the property's material, num_mat how many materials there are, and omit_mid4 as SimpleFeaMaterial takes it.
+    void WriteNASTRAN( FILE* fp, int id, const SimpleFeaMaterial* mat, int num_mat, bool omit_mid4 ) const;
     void WriteCalculix( FILE* fp, const string &ELSET, const string &ORIENTATION ) const;
 
     int GetSimpFeaMatIndex() const
@@ -309,8 +312,22 @@ public:
 
     void CopyFrom( FeaMaterial* fea_mat );
 
-    void WriteNASTRAN( FILE* fp, int id ) const;
+    // A laminate is written as separate membrane, bending and transverse shear materials, and coupling if it is
+    // unsymmetric.  omit_mid4 leaves the coupling out, and reduces the bending stiffness to suit.
+    void WriteNASTRAN( FILE* fp, int id, int num_mat, bool omit_mid4 ) const;
     void WriteCalculix( FILE* fp, int id ) const;
+
+    // Material ID that PSHELL field MID1 - MID4 refers to, for a laminate with material ID id.  MID1 is id itself; the
+    // others follow the num_mat IDs of the materials.
+    static int LaminateMID( int id, int num_mat, int field )
+    {
+        return field == 1 ? id : num_mat + 3 * ( id - 1 ) + field - 1;
+    }
+
+    string GetName() const
+    {
+        return m_Name;
+    }
 
     double GetShearModulus() const;
 
@@ -337,9 +354,14 @@ public:
     double m_A2;
     double m_A3;
 
+    // Valid only for a laminate.
+    LaminateShell m_LaminateShell;
+
     string m_ID;
 
 protected:
+
+    void WriteLaminateNASTRAN( FILE* fp, int id, int num_mat, bool omit_mid4 ) const;
 
     string m_Name;
 };

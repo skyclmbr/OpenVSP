@@ -140,6 +140,7 @@ StructScreen::StructScreen( ScreenMgr* mgr ) : TabScreen( mgr, 550, 554 + STRUCT
     m_StructUnitChoice.AddItem( "CGS (g, cm)", vsp::CGS_UNIT );
     m_StructUnitChoice.AddItem( "SI (kg, m)", vsp::SI_UNIT );
     m_StructureTabLayout.AddChoice( m_StructUnitChoice, "FEA Output Unit System (Mass, Length)" );
+    m_StructureTabLayout.AddButton( m_LaminateOmitMID4Toggle, "Nastran: Leave Out MID4 for Unsymmetric Laminates" );
 
     m_StructureTabLayout.AddYGap();
 
@@ -3286,6 +3287,7 @@ bool StructScreen::Update()
 
         m_ModelUnitChoice.Update( veh->m_StructModelUnit.GetID() );
         m_StructUnitChoice.Update( veh->m_StructUnit.GetID() );
+        m_LaminateOmitMID4Toggle.Update( veh->m_LaminateOmitMID4.GetID() );
 
         //==== Update Unit Labels ====//
         UpdateUnitLabels();

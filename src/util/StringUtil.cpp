@@ -393,6 +393,44 @@ string StringUtil::NasFmt( double input )
     }
 }
 
+string StringUtil::NasReal( double input )
+{
+    const size_t width = 8;
+
+    string best = "0.";
+    double besterr = std::abs( input );
+
+    for ( int form = 0; form < 2 && besterr > 0.0; form++ )
+    {
+        for ( int prec = (int)width; prec >= 0; prec-- )
+        {
+            char buf[400];
+            snprintf( buf, sizeof( buf ), form == 0 ? "%#.*f" : "%#.*e", prec, input );
+            string str( buf );
+
+            // Shorten the exponent, 1.2e+07 to 1.2e7.
+            size_t e = str.find( 'e' );
+            if ( e != string::npos )
+            {
+                str = str.substr( 0, e + 1 ) + std::to_string( atoi( str.c_str() + e + 1 ) );
+            }
+
+            if ( str.size() <= width )
+            {
+                double err = std::abs( strtod( str.c_str(), nullptr ) - input );
+                if ( err < besterr )
+                {
+                    best = str;
+                    besterr = err;
+                }
+                break;
+            }
+        }
+    }
+
+    return string( width - best.size(), ' ' ) + best;
+}
+
 void StringUtil::AppendNas( string &out, double input )
 {
     double x = input + 0.0;
