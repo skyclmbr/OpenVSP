@@ -8653,7 +8653,7 @@ void FeaMaterial::LaminateTheory3D()
         }
     }
 
-    vec6 Nth;
+    vec6 Nth = vec6::Zero();
 
     for ( int k = 0; k < nlayer; ++k )
     {
