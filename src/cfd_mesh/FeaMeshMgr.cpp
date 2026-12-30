@@ -726,6 +726,8 @@ void FeaMeshMgrSingleton::GenerateFeaMesh()
     addOutputText( "Tag Fea Nodes\n" );
     TagFeaNodes();
 
+    ApplyLocalHardpoints();
+
     GetMeshPtr()->m_MeshReady = true;
 
     RecordResults();
@@ -3638,6 +3640,198 @@ void FeaMeshMgrSingleton::TagFeaNodes()
         }
     }
     GetMeshPtr()->m_NumNodes = maxid;
+}
+
+void FeaMeshMgrSingleton::ApplyLocalHardpoints()
+{
+    FeaStructure* fea_struct = StructureMgr.GetFeaStruct( m_FeaStructID );
+    FeaMesh* mesh = GetMeshPtr();
+    if ( !fea_struct || !mesh )
+    {
+        return;
+    }
+
+    vector < FeaPart* > parts = fea_struct->GetFeaPartVec();
+
+    bool any = false;
+    for ( const FixPoint &fxpt : mesh->m_FixPntVec )
+    {
+        FeaFixPoint* fp = ( fxpt.m_FeaPartIndex >= 0 && fxpt.m_FeaPartIndex < (int)parts.size() ) ? dynamic_cast < FeaFixPoint* > ( parts[ fxpt.m_FeaPartIndex ] ) : nullptr;
+        any = any || ( fp && fp->m_HardptFlag() );
+    }
+    if ( !any )
+    {
+        return;
+    }
+
+    // Shell elements around each node.
+    std::unordered_map < long long int, vector < int > > node_elems;
+    vector < vec3d > centers( mesh->m_FeaElementVec.size() );
+    vector < bool > shell( mesh->m_FeaElementVec.size(), false );
+    for ( size_t j = 0; j < mesh->m_FeaElementVec.size(); j++ )
+    {
+        FeaElement* elem = mesh->m_FeaElementVec[j];
+        if ( !elem || elem->GetElementType() == FeaElement::FEA_BEAM || elem->GetElementType() == FeaElement::FEA_POINT_MASS || elem->m_Corners.empty() )
+        {
+            continue;
+        }
+        shell[j] = true;
+        vec3d c;
+        for ( FeaNode* n : elem->m_Corners )
+        {
+            c = c + n->m_Pnt;
+            node_elems[ n->m_Index ].push_back( (int)j );
+        }
+        centers[j] = c / (double)elem->m_Corners.size();
+    }
+
+    vector < int > owner( mesh->m_FeaElementVec.size(), -1 );   // Hardpoint that claimed each element; the first wins.
+    vector < SimpleSubSurface > hardpts;
+    vector < string > prop_ids = GetSimplePropertyIDVec();
+
+    for ( const FixPoint &fxpt : mesh->m_FixPntVec )
+    {
+        FeaFixPoint* fp = ( fxpt.m_FeaPartIndex >= 0 && fxpt.m_FeaPartIndex < (int)parts.size() ) ? dynamic_cast < FeaFixPoint* > ( parts[ fxpt.m_FeaPartIndex ] ) : nullptr;
+        if ( !fp || !fp->m_HardptFlag() )
+        {
+            continue;
+        }
+
+        string name = fp->GetName();
+        if ( !fxpt.m_OnBody )
+        {
+            addOutputText( "Warning: fixed point " + name + " is not on the body, so it has no local hardpoint.\n" );
+            continue;
+        }
+
+        FeaProperty* prop = StructureMgr.GetFeaProperty( fp->m_HardptPropertyID );
+        if ( !prop || prop->m_FeaPropertyType() != vsp::FEA_SHELL || !vector_contains_val( prop_ids, fp->m_HardptPropertyID ) )
+        {
+            addOutputText( "Warning: fixed point " + name + " has no shell property for its local hardpoint.  Hardpoint skipped.\n" );
+            continue;
+        }
+
+        // Walk out from every copy of the point.
+        std::set < int > found;
+        double r = fp->m_HardptRadius() * mesh->m_LenScale;
+        for ( size_t k = 0; k < fxpt.m_NodeIndex.size(); k++ )
+        {
+            if ( fxpt.m_NodeIndex[k] < 0 || fxpt.IsRepeatedCopy( k ) )
+            {
+                continue;
+            }
+            vector < long long int > frontier( 1, fxpt.m_NodeIndex[k] );
+            std::set < long long int > seen( frontier.begin(), frontier.end() );
+            int ring = 0;
+            while ( !frontier.empty() )
+            {
+                if ( fp->m_HardptSizeMode() == vsp::FEA_HARDPT_RINGS && ring >= fp->m_HardptRings() )
+                {
+                    break;
+                }
+                vector < long long int > next;
+                for ( long long int n : frontier )
+                {
+                    auto it = node_elems.find( n );
+                    if ( it == node_elems.end() )
+                    {
+                        continue;
+                    }
+                    for ( int ie : it->second )
+                    {
+                        if ( found.count( ie ) )
+                        {
+                            continue;
+                        }
+                        // By radius the elements at the point always join, so a small radius still gives one ring.
+                        if ( fp->m_HardptSizeMode() == vsp::FEA_HARDPT_RADIUS && ring > 0 && dist( centers[ ie ], fxpt.m_Pnt[k] ) > r )
+                        {
+                            continue;
+                        }
+                        found.insert( ie );
+                        for ( FeaNode* nd : mesh->m_FeaElementVec[ ie ]->m_Corners )
+                        {
+                            if ( seen.insert( nd->m_Index ).second )
+                            {
+                                next.push_back( nd->m_Index );
+                            }
+                        }
+                    }
+                }
+                frontier = next;
+                ring++;
+            }
+        }
+
+        int ih = (int)hardpts.size();
+        int nclaimed = 0;
+        int maxsurf = 0;
+        for ( int ie : found )
+        {
+            if ( owner[ ie ] < 0 )
+            {
+                owner[ ie ] = ih;
+                nclaimed++;
+                maxsurf = std::max( maxsurf, mesh->m_FeaElementVec[ ie ]->GetFeaPartSurfNum() + 1 );
+            }
+        }
+        if ( nclaimed == 0 )
+        {
+            addOutputText( "Warning: local hardpoint of fixed point " + name + " has no shell elements of its own.  Hardpoint skipped.\n" );
+            continue;
+        }
+
+        // The orientation of the point's parent part, for CalculiX's sections.
+        vector < vec3d > ovec( maxsurf, vec3d( 1, 0, 0 ) );
+        int ipar = fxpt.m_FeaParentPartIndex;
+        for ( int is = 0; is < maxsurf; is++ )
+        {
+            if ( ipar >= 0 && ipar < (int)mesh->m_PartSurfOrientation.size() && is < (int)mesh->m_PartSurfOrientation[ ipar ].size() )
+            {
+                ovec[ is ] = mesh->m_PartSurfOrientation[ ipar ][ is ];
+            }
+        }
+
+        SimpleSubSurface ss;
+        ss.SetAsHardpoint( name + "_Hardpoint", fp->m_HardptPropertyID, prop_ids, ovec );
+        hardpts.push_back( ss );
+        addOutputText( "Local hardpoint " + name + ": " + std::to_string( nclaimed ) + " shell elements.\n" );
+    }
+
+    // Each claimed element joins its hardpoint's sub-surface, after the structure's own sub-surfaces.
+    int ss0 = mesh->m_NumFeaSubSurfs;
+    vector < int > used( hardpts.size(), 0 );
+    for ( size_t j = 0; j < owner.size(); j++ )
+    {
+        if ( owner[j] >= 0 )
+        {
+            used[ owner[j] ]++;
+        }
+    }
+    vector < int > newindex( hardpts.size(), -1 );
+    for ( size_t h = 0; h < hardpts.size(); h++ )
+    {
+        if ( !used[h] )
+        {
+            continue;
+        }
+        newindex[h] = mesh->m_NumFeaSubSurfs++;
+        mesh->m_SimpleSubSurfaceVec.push_back( hardpts[h] );
+        m_SimpleSubSurfaceVec.push_back( hardpts[h] );
+        mesh->m_FeaSubSurfNumChainsVec.push_back( 0 );
+
+        mesh->m_DrawBrowserNameVec.push_back( mesh->m_StructName + ":  " + hardpts[h].GetName() );
+        mesh->m_DrawBrowserPartIndexVec.push_back( mesh->m_NumFeaParts + newindex[h] );
+        mesh->m_DrawElementFlagVec.push_back( true );
+        mesh->m_DrawCapFlagVec.push_back( false );
+    }
+    for ( size_t j = 0; j < owner.size(); j++ )
+    {
+        if ( owner[j] >= 0 && newindex[ owner[j] ] >= ss0 )
+        {
+            mesh->m_FeaElementVec[j]->SetFeaSSIndex( newindex[ owner[j] ] );
+        }
+    }
 }
 
 void FeaMeshMgrSingleton::TransferDrawObjData()

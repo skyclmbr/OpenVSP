@@ -1380,6 +1380,15 @@ void ScriptMgrSingleton::RegisterEnums( asIScriptEngine* se )
     r = se->RegisterEnumValue( "FEA_BUSH_ORIENT", "FEA_NUM_BUSH_ORIENTS", FEA_NUM_BUSH_ORIENTS );
     assert( r >= 0 );
 
+    r = se->RegisterEnum( "FEA_HARDPT_SIZE_MODE" );
+    assert( r >= 0 );
+    r = se->RegisterEnumValue( "FEA_HARDPT_SIZE_MODE", "FEA_HARDPT_RINGS", FEA_HARDPT_RINGS );
+    assert( r >= 0 );
+    r = se->RegisterEnumValue( "FEA_HARDPT_SIZE_MODE", "FEA_HARDPT_RADIUS", FEA_HARDPT_RADIUS );
+    assert( r >= 0 );
+    r = se->RegisterEnumValue( "FEA_HARDPT_SIZE_MODE", "FEA_NUM_HARDPT_SIZE_MODES", FEA_NUM_HARDPT_SIZE_MODES );
+    assert( r >= 0 );
+
     r = se->RegisterEnum( "FEA_BC_MODE" );
     assert( r >= 0 );
     r = se->RegisterEnumValue( "FEA_BC_MODE", "FEA_BCM_USER", FEA_BCM_USER );
@@ -5870,6 +5879,10 @@ void ScriptMgrSingleton::RegisterAPI( asIScriptEngine* se )
     r = se->RegisterGlobalFunction( "void SetFeaConnectionBushPropertyID( const string & in connection_id, const string & in property_id )", asFUNCTION( vsp::SetFeaConnectionBushPropertyID ), asCALL_CDECL );
     assert( r >= 0 );
     r = se->RegisterGlobalFunction( "string GetFeaConnectionBushPropertyID( const string & in connection_id )", asFUNCTION( vsp::GetFeaConnectionBushPropertyID ), asCALL_CDECL );
+    assert( r >= 0 );
+    r = se->RegisterGlobalFunction( "void SetFeaFixPointHardpointPropertyID( const string & in fixpt_id, const string & in property_id )", asFUNCTION( vsp::SetFeaFixPointHardpointPropertyID ), asCALL_CDECL );
+    assert( r >= 0 );
+    r = se->RegisterGlobalFunction( "string GetFeaFixPointHardpointPropertyID( const string & in fixpt_id )", asFUNCTION( vsp::GetFeaFixPointHardpointPropertyID ), asCALL_CDECL );
     assert( r >= 0 );
     r = se->RegisterGlobalFunction( "void AddFeaConnectionManualPoint( const string & in connection_id, const string & in fix_pt_id, const string & in struct_id, int surf_index )", asFUNCTION( vsp::AddFeaConnectionManualPoint ), asCALL_CDECL );
     assert( r >= 0 );

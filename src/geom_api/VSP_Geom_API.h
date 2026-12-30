@@ -23932,6 +23932,96 @@ extern std::string GetFeaConnectionBushPropertyID( const std::string & connectio
     \ingroup FEAMesh
 */
 /*!
+    Set the shell property of a fixed point's local hardpoint.  With the point's HardptFlag set, the shell elements around an on-body point
+    take this property in the mesh: HardptRings rings of elements, or by HardptSizeMode FEA_HARDPT_RADIUS the elements whose centers are within
+    HardptRadius, crossing into every part that shares nodes.  Where two hardpoints overlap, the first fixed point in the structure wins.
+    \forcpponly
+    \code{.cpp}
+    string pod_id = AddGeom( "POD" );
+    string struct_id = AddFeaStructure( pod_id );
+
+    string fix_pt = AddFeaPartByID( struct_id, FEA_FIX_POINT );
+    SetParmVal( FindParm( fix_pt, "HardptFlag", "FeaFixPoint" ), 1 );
+    SetParmVal( FindParm( fix_pt, "HardptRings", "FeaFixPoint" ), 2 );
+
+    string doubler_id = AddFeaProperty( FEA_SHELL );
+    SetParmVal( FindParm( doubler_id, "Thickness", "FeaProperty" ), 0.2 );
+
+    SetFeaFixPointHardpointPropertyID( fix_pt, doubler_id );
+
+    if ( GetFeaFixPointHardpointPropertyID( fix_pt ) != doubler_id )
+    {
+        Print( "ERROR: SetFeaFixPointHardpointPropertyID did not set the hardpoint property" );
+        __failure++;
+    }
+    \endcode
+    \endforcpponly
+    \beginPythonOnly
+    \code{.py}
+    pod_id = AddGeom( "POD" )
+    struct_id = AddFeaStructure( pod_id )
+
+    fix_pt = AddFeaPartByID( struct_id, FEA_FIX_POINT )
+    SetParmVal( FindParm( fix_pt, "HardptFlag", "FeaFixPoint" ), 1 )
+    SetParmVal( FindParm( fix_pt, "HardptRings", "FeaFixPoint" ), 2 )
+
+    doubler_id = AddFeaProperty( FEA_SHELL )
+    SetParmVal( FindParm( doubler_id, "Thickness", "FeaProperty" ), 0.2 )
+
+    SetFeaFixPointHardpointPropertyID( fix_pt, doubler_id )
+
+    assert GetFeaFixPointHardpointPropertyID( fix_pt ) == doubler_id, "SetFeaFixPointHardpointPropertyID did not set the hardpoint property"
+
+    \endcode
+    \endPythonOnly
+    \sa GetFeaFixPointHardpointPropertyID, AddFeaProperty, FEA_HARDPT_SIZE_MODE
+    \param [in] fixpt_id string FEA fixed point ID
+    \param [in] property_id string FEA_SHELL property ID
+*/
+
+extern void SetFeaFixPointHardpointPropertyID( const std::string & fixpt_id, const std::string & property_id );
+
+/*!
+    \ingroup FEAMesh
+*/
+/*!
+    Get the shell property of a fixed point's local hardpoint.  Empty until one is set.
+    \forcpponly
+    \code{.cpp}
+    string pod_id = AddGeom( "POD" );
+    string struct_id = AddFeaStructure( pod_id );
+
+    string fix_pt = AddFeaPartByID( struct_id, FEA_FIX_POINT );
+
+    if ( GetFeaFixPointHardpointPropertyID( fix_pt ) != "" )
+    {
+        Print( "ERROR: GetFeaFixPointHardpointPropertyID should start empty" );
+        __failure++;
+    }
+    \endcode
+    \endforcpponly
+    \beginPythonOnly
+    \code{.py}
+    pod_id = AddGeom( "POD" )
+    struct_id = AddFeaStructure( pod_id )
+
+    fix_pt = AddFeaPartByID( struct_id, FEA_FIX_POINT )
+
+    assert GetFeaFixPointHardpointPropertyID( fix_pt ) == "", "GetFeaFixPointHardpointPropertyID should start empty"
+
+    \endcode
+    \endPythonOnly
+    \sa SetFeaFixPointHardpointPropertyID
+    \param [in] fixpt_id string FEA fixed point ID
+    \return string FEA_SHELL property ID
+*/
+
+extern std::string GetFeaFixPointHardpointPropertyID( const std::string & fixpt_id );
+
+/*!
+    \ingroup FEAMesh
+*/
+/*!
     Add a Connected Point to a manual (FEA_CONN_MANUAL) FEA connection.  The connection's end fixed point is always its first Connected Point; this adds the ones after it.  A fixed point copy can be added once, and not the Ref Point.
     \forcpponly
     \code{.cpp}

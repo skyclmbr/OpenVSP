@@ -220,6 +220,12 @@ private:
     SliderAdjRangeInput m_FixPointDeltaNSlider;
 
     ToggleButton m_FixPointMassToggle;
+
+    ToggleButton m_HardptToggle;
+    Choice m_HardptPropertyChoice;
+    vector < string > m_HardptPropertyIDVec;
+    Choice m_HardptSizeChoice;
+    SliderAdjRangeInput m_HardptSizeSlider;     // Rings or radius, as the size mode says.
     Input m_FixPointMassInput;
     Choice m_FixPointMassUnitChoice;
     Output m_FixPointMass_FEMOutput;

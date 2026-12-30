@@ -678,6 +678,15 @@ enum FEA_BUSH_ORIENT { FEA_BUSH_ORIENT_AUTO,	/*!< Global axes (CID 0) when the b
 /*!
 	\ingroup Enumerations
 */
+/*! Enum for how the size of a fixed point's local hardpoint is set. */
+enum FEA_HARDPT_SIZE_MODE { FEA_HARDPT_RINGS,	/*!< The hardpoint covers this many rings of shell elements around its fixed point */
+                            FEA_HARDPT_RADIUS,	/*!< The hardpoint covers the shell elements whose centers are within a radius of its fixed point, joined to it through other such elements */
+                            FEA_NUM_HARDPT_SIZE_MODES	/*!< Number of local hardpoint size modes */
+};
+
+/*!
+	\ingroup Enumerations
+*/
 /*! Enum used to indicate FEA beam element cross-section type. */
 enum FEA_CROSS_SECT_TYPE { FEA_XSEC_GENERAL = 0,	/*!< General XSec type */
                            FEA_XSEC_CIRC,	/*!< Circle XSec type */

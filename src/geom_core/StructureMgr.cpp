@@ -235,6 +235,12 @@ void StructureMgrSingleton::CleanUnusedDefaultProperties()
                     {
                         prop->m_Used = true;
                     }
+
+                    FeaFixPoint* fxpt = dynamic_cast < FeaFixPoint* > ( fea_part );
+                    if ( fxpt && ( prop = GetFeaProperty( fxpt->m_HardptPropertyID ) ) )
+                    {
+                        prop->m_Used = true;
+                    }
                 }
             }
         }

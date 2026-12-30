@@ -295,6 +295,10 @@ public:
 
     // Work out every connection's grids and elements, numbered from connoffset + 1, into m_ConnPlan.
     virtual void BuildConnectionPlan( FeaAssembly* fea_assembly, long long int connoffset );
+
+    // Give the shell elements around each fixed point with a local hardpoint to a sub-surface of its own,
+    // which carries the hardpoint's property.  After TagFeaNodes, as it walks the merged nodes.
+    virtual void ApplyLocalHardpoints();
     virtual void WriteConnectionPlanNASTRAN( FILE* bdf_fp );
     virtual void WriteConnectionPlanCalculix( FILE* fp, FeaAssembly* fea_assembly );
 

@@ -548,6 +548,13 @@ public:
     Parm m_DeltaV;
     Parm m_DeltaN;
 
+    // Local hardpoint: the shell elements around an on-body point take their own property.
+    BoolParm m_HardptFlag;
+    IntParm m_HardptSizeMode;
+    IntParm m_HardptRings;
+    Parm m_HardptRadius;
+    string m_HardptPropertyID;
+
     string m_ParentFeaPartID; // Parent FeaPart ID (FeaFixPoint is located on this surface)
 
     string m_OtherGeomID;

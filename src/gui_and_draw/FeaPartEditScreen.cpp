@@ -540,6 +540,34 @@ FeaPartEditScreen::FeaPartEditScreen( ScreenMgr* mgr ) : BasicScreen( mgr, 400, 
     m_FixPointEditLayout.AddButton( m_FixPointMassUnit_FEM, "" );
     m_FixPointMassUnit_FEM.GetFlButton()->box( FL_THIN_UP_BOX );
     m_FixPointMassUnit_FEM.GetFlButton()->labelcolor( FL_BLACK );
+    m_FixPointEditLayout.ForceNewLine();
+
+    m_FixPointEditLayout.SetSameLineFlag( false );
+    m_FixPointEditLayout.SetFitWidthFlag( true );
+
+    m_FixPointEditLayout.AddDividerBox( "Local Hardpoint (shells around an on-body point)" );
+
+    m_FixPointEditLayout.SetSameLineFlag( true );
+    m_FixPointEditLayout.SetFitWidthFlag( false );
+    int hardw = m_FixPointEditLayout.GetW() / 2;
+    m_FixPointEditLayout.SetButtonWidth( hardw );
+    m_FixPointEditLayout.AddButton( m_HardptToggle, "Hardpoint" );
+    m_FixPointEditLayout.SetChoiceButtonWidth( 0 );
+    m_FixPointEditLayout.SetSliderWidth( m_FixPointEditLayout.GetRemainX() );
+    m_FixPointEditLayout.AddChoice( m_HardptPropertyChoice, "" );
+    m_FixPointEditLayout.ForceNewLine();
+
+    m_FixPointEditLayout.SetChoiceButtonWidth( hardw / 2 );
+    m_FixPointEditLayout.SetButtonWidth( hardw / 2 );
+    m_FixPointEditLayout.SetSliderWidth( hardw / 2 );
+    m_FixPointEditLayout.AddChoice( m_HardptSizeChoice, "Size By", hardw );
+    m_HardptSizeChoice.AddItem( "Rings", vsp::FEA_HARDPT_RINGS );
+    m_HardptSizeChoice.AddItem( "Radius", vsp::FEA_HARDPT_RADIUS );
+    m_HardptSizeChoice.UpdateItems();
+    m_FixPointEditLayout.SetFitWidthFlag( true );
+    m_FixPointEditLayout.AddSlider( m_HardptSizeSlider, "Size", 10, "%7.4g" );
+    m_FixPointEditLayout.ForceNewLine();
+    m_FixPointEditLayout.SetSameLineFlag( false );
 
     //==== FeaDome ====//
     m_GenLayout.AddSubGroupLayout( m_DomeEditLayout, m_GenLayout.GetRemainX(), m_GenLayout.GetRemainY() );
@@ -2141,6 +2169,62 @@ bool FeaPartEditScreen::Update()
                         m_FixPointDeltaNSlider.Update( fixpt->m_DeltaN.GetID() );
 
                         m_FixPointMassToggle.Update( fixpt->m_FixPointMassFlag.GetID() );
+
+                        // Local hardpoint: shell properties only, on-body points only.
+                        m_HardptToggle.Update( fixpt->m_HardptFlag.GetID() );
+                        m_HardptSizeChoice.Update( fixpt->m_HardptSizeMode.GetID() );
+                        m_HardptSizeSlider.Update( fixpt->m_HardptSizeMode() == vsp::FEA_HARDPT_RINGS ? fixpt->m_HardptRings.GetID() : fixpt->m_HardptRadius.GetID() );
+
+                        m_HardptPropertyChoice.ClearItems();
+                        m_HardptPropertyIDVec.clear();
+                        int ihard = -1;
+                        vector< FeaProperty* > hard_props = StructureMgr.GetFeaPropertyVec();
+                        for ( size_t ip = 0; ip < hard_props.size(); ip++ )
+                        {
+                            if ( hard_props[ip] && hard_props[ip]->m_FeaPropertyType() == vsp::FEA_SHELL )
+                            {
+                                if ( hard_props[ip]->GetID() == fixpt->m_HardptPropertyID )
+                                {
+                                    ihard = (int)m_HardptPropertyIDVec.size();
+                                }
+                                m_HardptPropertyChoice.AddItem( hard_props[ip]->GetName(), (int)m_HardptPropertyIDVec.size() );
+                                m_HardptPropertyIDVec.push_back( hard_props[ip]->GetID() );
+                            }
+                        }
+                        m_HardptPropertyChoice.UpdateItems();
+                        if ( ihard >= 0 )
+                        {
+                            m_HardptPropertyChoice.SetVal( ihard );
+                        }
+
+                        bool on_body = fixpt->m_FixedPointType() == vsp::FEA_FIX_PT_ON_BODY && !fixpt->GetParentPolyBeam();
+                        bool hard = on_body && fixpt->m_HardptFlag();
+                        if ( on_body )
+                        {
+                            m_HardptToggle.Activate();
+                        }
+                        else
+                        {
+                            m_HardptToggle.Deactivate();
+                        }
+                        if ( hard )
+                        {
+                            m_HardptPropertyChoice.Activate();
+                            m_HardptSizeChoice.Activate();
+                        }
+                        else
+                        {
+                            m_HardptPropertyChoice.Deactivate();
+                            m_HardptSizeChoice.Deactivate();
+                        }
+                        if ( hard )
+                        {
+                            m_HardptSizeSlider.Activate();
+                        }
+                        else
+                        {
+                            m_HardptSizeSlider.Deactivate();
+                        }
                         m_FixPointMassUnitChoice.Update( fixpt->m_MassUnit.GetID() );
                         m_FixPointMassInput.Update( fixpt->m_FixPointMass.GetID() );
 
@@ -3319,6 +3403,23 @@ void FeaPartEditScreen::GuiDeviceCallBack( GuiDevice* device )
             else if ( subsurf )
             {
                 subsurf->SetName( m_FeaPartNameInput.GetString() );
+            }
+        }
+        else if ( device == &m_HardptPropertyChoice || device == &m_HardptToggle )
+        {
+            FeaFixPoint* fixpt = dynamic_cast < FeaFixPoint* > ( feaprt );
+            if ( fixpt )
+            {
+                int ip = m_HardptPropertyChoice.GetVal();
+                if ( device == &m_HardptPropertyChoice && ip >= 0 && ip < (int)m_HardptPropertyIDVec.size() )
+                {
+                    fixpt->m_HardptPropertyID = m_HardptPropertyIDVec[ ip ];
+                }
+                // Switched on with no property yet: start from the first shell property.
+                else if ( device == &m_HardptToggle && fixpt->m_HardptFlag() && fixpt->m_HardptPropertyID.empty() && !m_HardptPropertyIDVec.empty() )
+                {
+                    fixpt->m_HardptPropertyID = m_HardptPropertyIDVec[ 0 ];
+                }
             }
         }
         else if ( device == &m_ShellPropertyChoice )

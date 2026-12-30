@@ -100,6 +100,27 @@ void SimpleSubSurface::SetAsFiniteLine( const string &compid, int mainsurfindx,
     m_PolyPntsReadyFlag = true;
 }
 
+void SimpleSubSurface::SetAsHardpoint( const string &name, const string &prop_id, const vector < string > &prop_id_vec, const vector < vec3d > &ovec )
+{
+    m_Name = name;
+    m_SSID = string();
+    m_CompID = string();
+    m_Tag = -1;
+    m_TestType = vsp::INSIDE;
+    m_PolyFlag = false;
+    m_CreateBeamElements = false;
+    m_KeepDelShellElements = vsp::FEA_KEEP;
+    m_FeaPropertyID = prop_id;
+    m_CapFeaPropertyID = prop_id;
+    IndexFeaProperties( prop_id_vec );
+    m_FeaOrientationType = vsp::FEA_ORIENT_PART_U;
+    m_FeaOrientationVec = ovec;
+    m_LVec.clear();
+    m_SplitLVec.clear();
+    m_PolyPntsVec.clear();
+    m_PolyPntsReadyFlag = true;
+}
+
 void SimpleSubSurface::SplitSegsU( const double & u )
 {
     for ( int i = 0; i < m_SplitLVec.size(); i++ )

@@ -8677,6 +8677,42 @@ std::string GetFeaConnectionBushPropertyID( const std::string & connection_id )
     return conn->m_BushPropertyID;
 }
 
+void SetFeaFixPointHardpointPropertyID( const std::string & fixpt_id, const std::string & property_id )
+{
+    FeaFixPoint* fxpt = FindFeaFixPoint( fixpt_id, "SetFeaFixPointHardpointPropertyID" );
+    if ( !fxpt )
+    {
+        return;
+    }
+
+    FeaProperty* prop = StructureMgr.GetFeaProperty( property_id );
+    if ( !prop )
+    {
+        ErrorMgr.AddError( VSP_INVALID_ID, "SetFeaFixPointHardpointPropertyID::Can't Find FEA Property " + property_id );
+        return;
+    }
+    if ( prop->m_FeaPropertyType() != vsp::FEA_SHELL )
+    {
+        ErrorMgr.AddError( VSP_INVALID_TYPE, "SetFeaFixPointHardpointPropertyID::FEA Property " + property_id + " is not a shell property" );
+        return;
+    }
+
+    fxpt->m_HardptPropertyID = property_id;
+    ErrorMgr.NoError();
+}
+
+std::string GetFeaFixPointHardpointPropertyID( const std::string & fixpt_id )
+{
+    FeaFixPoint* fxpt = FindFeaFixPoint( fixpt_id, "GetFeaFixPointHardpointPropertyID" );
+    if ( !fxpt )
+    {
+        return std::string();
+    }
+
+    ErrorMgr.NoError();
+    return fxpt->m_HardptPropertyID;
+}
+
 void AddFeaConnectionManualPoint( const std::string & connection_id, const std::string & fix_pt_id, const std::string & struct_id, int surf_index )
 {
     FeaConnection* conn = FindFeaConnection( connection_id, "AddFeaConnectionManualPoint" );

@@ -33,6 +33,10 @@ public:
     void SetAsFiniteLine( const string &compid, int mainsurfindx, const string &name,
                           const vec3d &uw0, const vec3d &uw1 );
 
+    // A fixed point's local hardpoint: no outline to mesh, only a property for the shell elements around
+    // the point, which are given to it after the mesh is built.
+    void SetAsHardpoint( const string &name, const string &prop_id, const vector < string > &prop_id_vec, const vector < vec3d > &ovec );
+
     void SplitSegsU( const double & u ); // Split line segments that cross a constant U value
     void SplitSegsW( const double & w ); // Split line segments that cross a constant W value
     void SplitSegsU( const double & u, vector<SSLineSeg> &splitvec ); // Split line segments that cross a constant U value

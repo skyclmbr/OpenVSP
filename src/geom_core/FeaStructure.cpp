@@ -3877,6 +3877,18 @@ FeaFixPoint::FeaFixPoint( const string &compID, const string &structID, const st
     m_DeltaN.Init( "DeltaN", "FeaFixPoint", this, 0.0, -1e12, 1e12 );
     m_DeltaN.SetDescript( "N Displacement" );
 
+    m_HardptFlag.Init( "HardptFlag", "FeaFixPoint", this, false, false, true );
+    m_HardptFlag.SetDescript( "Flag to give the shell elements around the point their own property (on-body points only)" );
+
+    m_HardptSizeMode.Init( "HardptSizeMode", "FeaFixPoint", this, vsp::FEA_HARDPT_RINGS, vsp::FEA_HARDPT_RINGS, vsp::FEA_NUM_HARDPT_SIZE_MODES - 1 );
+    m_HardptSizeMode.SetDescript( "How the local hardpoint's size is set: rings of elements or a radius" );
+
+    m_HardptRings.Init( "HardptRings", "FeaFixPoint", this, 1, 1, 50 );
+    m_HardptRings.SetDescript( "Rings of shell elements around the point that the local hardpoint covers" );
+
+    m_HardptRadius.Init( "HardptRadius", "FeaFixPoint", this, 1.0, 0.0, 1.0e12 );
+    m_HardptRadius.SetDescript( "Radius around the point, in model units, within which shell element centers join the local hardpoint" );
+
     m_FeaPropertyIndex = -1; // No property
     m_CapFeaPropertyIndex = -1; // No property
     m_FeaPropertyID = "";
@@ -4257,6 +4269,7 @@ xmlNodePtr FeaFixPoint::EncodeXml( xmlNodePtr & node )
     {
         XmlUtil::AddStringNode( fea_prt_node, "ParentFeaPartID", m_ParentFeaPartID );
         XmlUtil::AddStringNode( fea_prt_node, "OtherGeomID", m_OtherGeomID );
+        XmlUtil::AddStringNode( fea_prt_node, "HardptPropertyID", m_HardptPropertyID );
     }
 
     return fea_prt_node;
@@ -4270,6 +4283,7 @@ xmlNodePtr FeaFixPoint::DecodeXml( xmlNodePtr & node )
     {
         m_ParentFeaPartID = IDMgr.RemapRefID( XmlUtil::FindString( fea_prt_node, "ParentFeaPartID", m_ParentFeaPartID ) );
         m_OtherGeomID = IDMgr.RemapRefID( XmlUtil::FindString( fea_prt_node, "OtherGeomID", m_OtherGeomID ) );
+        m_HardptPropertyID = IDMgr.RemapRefID( XmlUtil::FindString( fea_prt_node, "HardptPropertyID", m_HardptPropertyID ) );
     }
 
     return fea_prt_node;

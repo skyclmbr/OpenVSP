@@ -1385,3 +1385,91 @@ void APITestSuite::TestFEAConnectionTypes()
     TEST_ASSERT_EQUALS( CountLinesStartingWith( inp, "**   CalculiX: CBUSH" ), 1 );
     TEST_ASSERT( CountLinesStartingWith( inp, "*EQUATION" ) >= 24 );
 }
+
+// Count the shell elements written under each "$ <name> <struct> shell" header.
+static std::map < string, int > CountShellsByBlock( const string &fname )
+{
+    std::map < string, int > n;
+    std::ifstream in( fname.c_str() );
+    string line, block;
+    while ( std::getline( in, line ) )
+    {
+        if ( line.compare( 0, 2, "$ " ) == 0 && line.size() > 6 && line.compare( line.size() - 6, 6, " shell" ) == 0 )
+        {
+            std::istringstream ss( line.substr( 2 ) );
+            ss >> block;
+        }
+        else if ( line.compare( 0, 5, "CQUAD" ) == 0 || line.compare( 0, 5, "CTRIA" ) == 0 )
+        {
+            n[ block ]++;
+        }
+    }
+    return n;
+}
+
+void APITestSuite::TestFEALocalHardpoint()
+{
+    printf( "APITestSuite::TestFEALocalHardpoint()\n" );
+
+    vsp::VSPCheckSetup();
+    vsp::VSPRenew();
+
+    string pod_id = vsp::AddGeom( "POD" );
+    string struct_id = vsp::AddFeaStructure( pod_id );
+    vsp::AddFeaPartByID( struct_id, vsp::FEA_SLICE );
+
+    string fp1 = AddTestFixPoint( struct_id, 0.5, 0.0 );     // On the slice's joint with the skin.
+    string fp2 = AddTestFixPoint( struct_id, 0.53, 0.0 );    // Overlaps the first.
+    string fp3 = AddTestFixPoint( struct_id, 0.3, 0.25 );
+    string foff = AddTestFixPoint( struct_id, 0.7, 0.5 );
+    vsp::SetParmVal( vsp::FindParm( foff, "FixedPointType", "FeaFixPoint" ), vsp::FEA_FIX_PT_DELTA_UVN );
+    vsp::SetParmVal( vsp::FindParm( foff, "DeltaN", "FeaFixPoint" ), 1.0 );
+
+    string doubler = vsp::AddFeaProperty( vsp::FEA_SHELL );
+    vsp::SetParmVal( vsp::FindParm( doubler, "Thickness", "FeaProperty" ), 0.25 );
+
+    // A bush property is refused.
+    string bush = vsp::AddFeaProperty( vsp::FEA_BUSH );
+    vsp::SetFeaFixPointHardpointPropertyID( fp1, bush );
+    TEST_ASSERT( vsp::ErrorMgr.PopErrorAndPrint( stdout ) );
+    TEST_ASSERT( vsp::GetFeaFixPointHardpointPropertyID( fp1 ).empty() );
+
+    for ( const string &fp : { fp1, fp2, fp3, foff } )
+    {
+        vsp::SetParmVal( vsp::FindParm( fp, "HardptFlag", "FeaFixPoint" ), 1 );
+        vsp::SetFeaFixPointHardpointPropertyID( fp, doubler );
+        TEST_ASSERT( !vsp::ErrorMgr.PopErrorAndPrint( stdout ) );
+    }
+    TEST_ASSERT( vsp::GetFeaFixPointHardpointPropertyID( fp1 ) == doubler );
+    vsp::SetParmVal( vsp::FindParm( fp1, "HardptRings", "FeaFixPoint" ), 2 );
+    vsp::SetParmVal( vsp::FindParm( fp2, "HardptRings", "FeaFixPoint" ), 2 );
+    vsp::SetParmVal( vsp::FindParm( fp3, "HardptSizeMode", "FeaFixPoint" ), vsp::FEA_HARDPT_RADIUS );
+    vsp::SetParmVal( vsp::FindParm( fp3, "HardptRadius", "FeaFixPoint" ), 0.6 );
+    vsp::Update();
+
+    vsp::SetParmVal( vsp::FindParm( struct_id, "LegacySpiderBlocks", "StructSettings" ), 0 );
+    vsp::SetFeaMeshVal( pod_id, 0, vsp::CFD_MAX_EDGE_LEN, 0.5 );
+    vsp::SetFeaMeshVal( pod_id, 0, vsp::CFD_MIN_EDGE_LEN, 0.25 );
+    vsp::SetFeaMeshFileName( pod_id, 0, vsp::FEA_NASTRAN_FILE_NAME, "apitest_FEAHardpoint.dat" );
+    vsp::ComputeFeaMesh( pod_id, 0, vsp::FEA_NASTRAN_FILE_NAME );
+    TEST_ASSERT( !vsp::ErrorMgr.PopErrorAndPrint( stdout ) );
+
+    std::map < string, int > n = CountShellsByBlock( "apitest_FEAHardpoint.bdf" );
+    string names[3] = { vsp::GetFeaPartName( fp1 ), vsp::GetFeaPartName( fp2 ), vsp::GetFeaPartName( fp3 ) };
+    for ( int i = 0; i < 3; i++ )
+    {
+        TEST_ASSERT( n[ names[i] + "_Hardpoint" ] > 0 );
+    }
+    // The off-body point has no hardpoint.
+    TEST_ASSERT( n.count( vsp::GetFeaPartName( foff ) + "_Hardpoint" ) == 0 );
+    // The second point loses its overlap with the first.
+    TEST_ASSERT( n[ names[1] + "_Hardpoint" ] < n[ names[0] + "_Hardpoint" ] );
+
+    auto pshell = ReadNastranCards( "apitest_FEAHardpoint.bdf", "PSHELL" );
+    bool found = false;
+    for ( const auto &p : pshell )
+    {
+        found = found || ( p.size() > 3 && std::abs( atof( p[3].c_str() ) - 0.25 / 12.0 ) < 1e-5 );
+    }
+    TEST_ASSERT( found );
+}
