@@ -13,6 +13,7 @@
 #include "Vehicle.h"
 #include "VehicleMgr.h"
 #include <fstream>
+#include <set>
 #include <sstream>
 
 //Default tolerance to use for tests.  Most calculations are done as doubles and choosing single precision FLT_MIN gives some allowance for precision stackup in calculations
@@ -1472,4 +1473,69 @@ void APITestSuite::TestFEALocalHardpoint()
         found = found || ( p.size() > 3 && std::abs( atof( p[3].c_str() ) - 0.25 / 12.0 ) < 1e-5 );
     }
     TEST_ASSERT( found );
+}
+
+// Beam mid nodes are left out of the NASTRAN deck, so no SPC1 may name one.
+void APITestSuite::TestFEABeamMidNodeSPC()
+{
+    printf( "APITestSuite::TestFEABeamMidNodeSPC()\n" );
+
+    vsp::VSPCheckSetup();
+    vsp::VSPRenew();
+
+    string pod_id = vsp::AddGeom( "POD" );
+    string struct_id = vsp::AddFeaStructure( pod_id );
+    string slice_id = vsp::AddFeaPartByID( struct_id, vsp::FEA_SLICE );
+    // A beam-only part on second order elements: its beams' mid nodes belong to no shell.
+    vsp::SetParmVal( vsp::FindParm( slice_id, "CreateBeamElements", "FeaPart" ), 1 );
+    vsp::SetParmVal( vsp::FindParm( slice_id, "MarkDelShellElements", "FeaPart" ), vsp::FEA_DELETE );
+    vsp::SetParmVal( vsp::FindParm( struct_id, "HighOrderElementFlag", "Global" ), 1 );
+
+    // And a poly beam, whose mid nodes are on no shell either.
+    string fpa = AddTestFixPoint( struct_id, 0.3, 0.0 );
+    string fpb = AddTestFixPoint( struct_id, 0.7, 0.5 );
+    // Off the body, so the point's GRID is on no element and still needs its SPC1.
+    vsp::SetParmVal( vsp::FindParm( fpb, "FixedPointType", "FeaFixPoint" ), vsp::FEA_FIX_PT_DELTA_UVN );
+    vsp::SetParmVal( vsp::FindParm( fpb, "DeltaN", "FeaFixPoint" ), 1.0 );
+    string pbeam = vsp::AddFeaPartByID( struct_id, vsp::FEA_POLY_BEAM );
+    vsp::AppendFeaPolyBeamPt( pbeam, fpa, 0 );
+    vsp::AppendFeaPolyBeamPt( pbeam, fpb, 0 );
+
+    // Every node of the structure, mid nodes too.
+    string bc_id = vsp::AddFeaBC( struct_id, vsp::FEA_BC_STRUCTURE );
+    vsp::SetParmVal( vsp::FindParm( bc_id, "ConMode", "FeaBC" ), vsp::FEA_BCM_ALL );
+    vsp::Update();
+
+    vsp::SetFeaMeshVal( pod_id, 0, vsp::CFD_MAX_EDGE_LEN, 0.5 );
+    vsp::SetFeaMeshVal( pod_id, 0, vsp::CFD_MIN_EDGE_LEN, 0.25 );
+    vsp::SetFeaMeshFileName( pod_id, 0, vsp::FEA_NASTRAN_FILE_NAME, "apitest_FEABeamSPC.dat" );
+    vsp::ComputeFeaMesh( pod_id, 0, vsp::FEA_NASTRAN_FILE_NAME );
+    TEST_ASSERT( !vsp::ErrorMgr.PopErrorAndPrint( stdout ) );
+
+    std::set < string > grids;
+    for ( const auto &g : ReadNastranCards( "apitest_FEABeamSPC.bdf", "GRID" ) )
+    {
+        if ( g.size() > 1 )
+        {
+            grids.insert( g[1] );
+        }
+    }
+    auto spc = ReadNastranCards( "apitest_FEABeamSPC.bdf", "SPC1" );
+    TEST_ASSERT( !grids.empty() );
+    TEST_ASSERT( !spc.empty() );
+
+    int missing = 0;
+    for ( const auto &c : spc )
+    {
+        for ( size_t i = 3; i < c.size(); i++ )
+        {
+            if ( !c[i].empty() && grids.count( c[i] ) == 0 )
+            {
+                missing++;
+            }
+        }
+    }
+    TEST_ASSERT( missing == 0 );
+    // Every GRID is constrained, once.
+    TEST_ASSERT( spc.size() == grids.size() );
 }

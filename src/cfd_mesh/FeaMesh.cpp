@@ -1436,7 +1436,7 @@ void FeaMesh::WriteNASTRANSPC1( FILE *bdf_fp )
                 for ( size_t k = 0; k < nodes.size(); k++ )
                 {
                     int j = nodes[k];
-                    if ( m_FeaNodeVecUsed[ j ] )
+                    if ( m_FeaNodeVecUsed[ j ] && NastranNode( j ) )
                     {
                         if ( m_FeaNodeVec[ j ]->HasOnlyTag( i ) )
                         {
@@ -1466,7 +1466,7 @@ void FeaMesh::WriteNASTRANSPC1( FILE *bdf_fp )
             for ( size_t k = 0; k < nodes.size(); k++ )
             {
                 int j = nodes[k];
-                if ( m_FeaNodeVecUsed[ j ] )
+                if ( m_FeaNodeVecUsed[ j ] && NastranNode( j ) )
                 {
                     if ( m_FeaNodeVec[ j ]->HasOnlyTag( i + m_NumFeaParts ) )
                     {
@@ -1490,7 +1490,7 @@ void FeaMesh::WriteNASTRANSPC1( FILE *bdf_fp )
         bool IntersectHeader = false;
         for ( unsigned int j = 0; j < (int)m_FeaNodeVec.size(); j++ )
         {
-            if ( m_FeaNodeVecUsed[ j ] )
+            if ( m_FeaNodeVecUsed[ j ] && NastranNode( j ) )
             {
                 if ( m_FeaNodeVec[j]->m_Tags.size() > 1 && !m_FeaNodeVec[j]->m_FixedPointFlag )
                 {
@@ -1512,7 +1512,7 @@ void FeaMesh::WriteNASTRANSPC1( FILE *bdf_fp )
         bool RemainingHeader = false;
         for ( int i = 0; i < (int)m_FeaNodeVec.size(); i++ )
         {
-            if ( m_FeaNodeVecUsed[ i ] && m_FeaNodeVec[i]->m_Tags.size() == 0 )
+            if ( m_FeaNodeVecUsed[ i ] && NastranNode( i ) && m_FeaNodeVec[i]->m_Tags.size() == 0 )
             {
                 if ( m_FeaNodeVec[ i ]->m_BCs.AsNum() > 0 )
                 {

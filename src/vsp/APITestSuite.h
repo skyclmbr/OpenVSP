@@ -44,6 +44,7 @@ public:
         TEST_ADD( APITestSuite::TestFEABushProperty )
         TEST_ADD( APITestSuite::TestFEAConnectionTypes )
         TEST_ADD( APITestSuite::TestFEALocalHardpoint )
+        TEST_ADD( APITestSuite::TestFEABeamMidNodeSPC )
         // XSec
         TEST_ADD( APITestSuite::TestEditXSec )
     }
@@ -73,6 +74,7 @@ private:
     void TestFEABushProperty();
     void TestFEAConnectionTypes();
     void TestFEALocalHardpoint();
+    void TestFEABeamMidNodeSPC();
     // XSec
     void TestEditXSec();
 };
