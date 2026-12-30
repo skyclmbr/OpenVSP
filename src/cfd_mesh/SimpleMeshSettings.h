@@ -257,6 +257,7 @@ public:
     virtual void CopyPostOpFrom( AssemblySettings* settings );
 
     bool m_DrawAsMeshFlag;
+    bool m_DrawConnElemFlag;
 
 protected:
 

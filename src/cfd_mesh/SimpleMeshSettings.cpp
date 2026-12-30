@@ -533,6 +533,7 @@ SimpleFeaGridDensity::~SimpleFeaGridDensity()
 SimpleAssemblySettings::SimpleAssemblySettings()
 {
     m_DrawAsMeshFlag = true;
+    m_DrawConnElemFlag = true;
 
     m_DrawMeshFlag = false;
     m_ColorFacesFlag = false;
@@ -553,6 +554,7 @@ SimpleAssemblySettings::~SimpleAssemblySettings()
 void SimpleAssemblySettings::CopyFrom( AssemblySettings* settings )
 {
     m_DrawAsMeshFlag = settings->m_DrawAsMeshFlag.Get();
+    m_DrawConnElemFlag = settings->m_DrawConnElemFlag.Get();
 
     m_DrawMeshFlag = settings->m_DrawMeshFlag.Get();
     m_ColorFacesFlag = settings->m_ColorFacesFlag.Get();

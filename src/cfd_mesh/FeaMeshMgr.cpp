@@ -3944,6 +3944,7 @@ void FeaMeshMgrSingleton::UpdateAssemblyDisplaySettings( const string &assembly_
         m_AssemblySettings.m_DrawNodesFlag = fea_assembly->m_AssemblySettings.m_DrawNodesFlag.Get();
         m_AssemblySettings.m_DrawBCNodesFlag = fea_assembly->m_AssemblySettings.m_DrawBCNodesFlag.Get();
         m_AssemblySettings.m_DrawElementOrientVecFlag = fea_assembly->m_AssemblySettings.m_DrawElementOrientVecFlag.Get();
+        m_AssemblySettings.m_DrawConnElemFlag = fea_assembly->m_AssemblySettings.m_DrawConnElemFlag.Get();
     }
 }
 
@@ -4815,7 +4816,7 @@ namespace
     }
 }
 
-void FeaMeshMgrSingleton::BuildConnectionPlan( FeaAssembly* fea_assembly, long long int connoffset )
+void FeaMeshMgrSingleton::BuildConnectionPlan( FeaAssembly* fea_assembly, long long int connoffset, bool quiet )
 {
     m_ConnPlan.clear();
 
@@ -4831,7 +4832,10 @@ void FeaMeshMgrSingleton::BuildConnectionPlan( FeaAssembly* fea_assembly, long l
     // export shows them too.
     auto warn = [&]( int iblock, const string &msg )
     {
-        addOutputText( msg + "\n" );
+        if ( !quiet )
+        {
+            addOutputText( msg + "\n" );
+        }
         if ( iblock >= 0 && iblock < (int)m_ConnPlan.size() && !m_ConnPlan[ iblock ].m_Legacy )
         {
             m_ConnPlan[ iblock ].m_Notes.push_back( msg );
@@ -5935,5 +5939,154 @@ void FeaMeshMgrSingleton::ModifyConnDO( FeaConnection* conn, vector < DrawObj* >
                 }
             }
         }
+    }
+}
+
+void FeaMeshMgrSingleton::LoadConnectionDrawObjs( FeaAssembly* fea_assembly, vector < DrawObj* > &draw_obj_vec )
+{
+    if ( !fea_assembly || GetFeaMeshInProgress() )
+    {
+        return;
+    }
+
+    // What the plan depends on: the meshes, each connection's settings and points, and the properties.
+    string key;
+    bool any_mesh = false;
+    vector < FeaMesh* > meshes;
+    for ( const string &sid : fea_assembly->m_StructIDVec )
+    {
+        FeaMesh* mesh = GetMeshPtr( sid );
+        if ( mesh && mesh->m_MeshReady )
+        {
+            any_mesh = true;
+            meshes.push_back( mesh );
+            char buf[128];
+            snprintf( buf, sizeof( buf ), "%p:%llu:%llu;", ( void* )mesh, ( unsigned long long )mesh->m_NumNodes, ( unsigned long long )mesh->m_NumEls );
+            key += sid + buf;
+        }
+        else
+        {
+            key += sid + ":-;";
+        }
+    }
+
+    if ( !any_mesh )
+    {
+        return;
+    }
+
+    for ( FeaConnection* conn : fea_assembly->m_ConnectionVec )
+    {
+        if ( conn )
+        {
+            key += conn->GetID() + ":" + std::to_string( conn->GetLatestChangeCnt() ) + ":" + conn->m_StartStructID + conn->m_StartFixPtID + ":" +
+                   conn->m_BushPropertyID + ";";
+            for ( const FeaConnPoint &pt : conn->GetConnectedPts() )
+            {
+                key += pt.m_StructID + pt.m_FixPtID + ":" + std::to_string( pt.m_SurfIndex ) + ",";
+            }
+        }
+    }
+    for ( FeaProperty* prop : StructureMgr.GetFeaPropertyVec() )
+    {
+        if ( prop )
+        {
+            key += prop->GetID() + ":" + std::to_string( prop->m_FeaPropertyType() ) + ",";
+        }
+    }
+
+    if ( key != m_ConnDrawKey )
+    {
+        m_ConnDrawKey = key;
+
+        for ( int i = 0; i < CONN_DO_NUM; i++ )
+        {
+            m_ConnElemDO[i].m_PntVec.clear();
+            m_ConnElemDO[i].m_Screen = DrawObj::VSP_MAIN_SCREEN;
+            m_ConnElemDO[i].m_GeomID = fea_assembly->GetID() + "_ConnElem" + std::to_string( i );
+            m_ConnElemDO[i].m_GeomChanged = true;
+        }
+        m_ConnElemDO[ CONN_DO_RBE2 ].m_Type = DrawObj::VSP_LINES;
+        m_ConnElemDO[ CONN_DO_RBE2 ].m_LineWidth = 2.0;
+        m_ConnElemDO[ CONN_DO_RBE2 ].m_LineColor = vec3d( 1.0, 0.0, 1.0 );
+        m_ConnElemDO[ CONN_DO_RBE3 ].m_Type = DrawObj::VSP_LINES;
+        m_ConnElemDO[ CONN_DO_RBE3 ].m_LineWidth = 2.0;
+        m_ConnElemDO[ CONN_DO_RBE3 ].m_LineColor = vec3d( 0.0, 0.7, 0.0 );
+        m_ConnElemDO[ CONN_DO_CBUSH ].m_Type = DrawObj::VSP_LINES;
+        m_ConnElemDO[ CONN_DO_CBUSH ].m_LineWidth = 3.0;
+        m_ConnElemDO[ CONN_DO_CBUSH ].m_LineColor = vec3d( 0.0, 0.0, 1.0 );
+        m_ConnElemDO[ CONN_DO_BUSH_RING ].m_Type = DrawObj::VSP_POINTS;
+        m_ConnElemDO[ CONN_DO_BUSH_RING ].m_PointSize = 16.0;
+        m_ConnElemDO[ CONN_DO_BUSH_RING ].m_PointColor = vec3d( 1.0, 0.85, 0.0 );
+        m_ConnElemDO[ CONN_DO_BUSH_DOT ].m_Type = DrawObj::VSP_POINTS;
+        m_ConnElemDO[ CONN_DO_BUSH_DOT ].m_PointSize = 8.0;
+        m_ConnElemDO[ CONN_DO_BUSH_DOT ].m_PointColor = vec3d( 0.0, 0.0, 1.0 );
+
+        // Node numbers only need to tell the structures' nodes apart here, so offset each mesh by the ones before it,
+        // and put back the export's offsets afterwards.
+        vector < unsigned long long int > saved( meshes.size() );
+        unsigned long long int noffset = 0;
+        for ( size_t i = 0; i < meshes.size(); i++ )
+        {
+            saved[i] = meshes[i]->m_StructSettings.m_NodeOffset;
+            meshes[i]->m_StructSettings.m_NodeOffset = noffset;
+            noffset += meshes[i]->m_NumNodes + meshes[i]->m_NumEls + 1;
+        }
+
+        TransferPropMatData();
+        BuildConnectionPlan( fea_assembly, ( long long int )noffset, true );
+
+        for ( size_t i = 0; i < meshes.size(); i++ )
+        {
+            meshes[i]->m_StructSettings.m_NodeOffset = saved[i];
+        }
+
+        double lenscale = meshes[0]->m_LenScale;
+        if ( lenscale <= 0 )
+        {
+            lenscale = 1.0;
+        }
+
+        for ( const ConnBlock &block : m_ConnPlan )
+        {
+            for ( const ConnElem &e : block.m_Elems )
+            {
+                vec3d a = e.m_RefPnt / lenscale;
+                if ( e.m_Type == ConnElem::CBUSH )
+                {
+                    for ( const vec3d &pb : e.m_Pnts )
+                    {
+                        vec3d b = pb / lenscale;
+                        if ( dist( e.m_RefPnt, pb ) <= 1.0e-6 )
+                        {
+                            m_ConnElemDO[ CONN_DO_BUSH_RING ].m_PntVec.push_back( a );
+                            m_ConnElemDO[ CONN_DO_BUSH_DOT ].m_PntVec.push_back( a );
+                        }
+                        else
+                        {
+                            m_ConnElemDO[ CONN_DO_CBUSH ].m_PntVec.push_back( a );
+                            m_ConnElemDO[ CONN_DO_CBUSH ].m_PntVec.push_back( b );
+                        }
+                    }
+                }
+                else
+                {
+                    int ido = e.m_Type == ConnElem::RBE2 ? CONN_DO_RBE2 : CONN_DO_RBE3;
+                    for ( const vec3d &pb : e.m_Pnts )
+                    {
+                        m_ConnElemDO[ ido ].m_PntVec.push_back( a );
+                        m_ConnElemDO[ ido ].m_PntVec.push_back( pb / lenscale );
+                    }
+                }
+            }
+        }
+        m_ConnPlan.clear();
+    }
+
+    // The ring first, so the dot draws over it.
+    for ( int i = 0; i < CONN_DO_NUM; i++ )
+    {
+        m_ConnElemDO[i].m_Visible = m_AssemblySettings.m_DrawConnElemFlag && !m_ConnElemDO[i].m_PntVec.empty();
+        draw_obj_vec.push_back( &m_ConnElemDO[i] );
     }
 }

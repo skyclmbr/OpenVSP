@@ -183,6 +183,7 @@ private:
     ToggleButton m_DrawNodesToggle;
     ToggleButton m_DrawBCNodesToggle;
     ToggleButton m_DrawElementOrientVecToggle;
+    ToggleButton m_DrawConnElemToggle;
 
     Fl_Check_Browser* m_DrawPartSelectBrowser;
 

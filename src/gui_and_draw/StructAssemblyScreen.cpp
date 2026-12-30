@@ -361,11 +361,17 @@ StructAssemblyScreen::StructAssemblyScreen( ScreenMgr* mgr ) : TabScreen( mgr, 5
     m_ColorByToggleGroup.AddButton( m_ColorByTag.GetFlButton() );
     m_ColorByToggleGroup.AddButton( m_ColorByReason.GetFlButton() );
 
+    // Two toggles a row.
+    m_FemTabLayout.SetSameLineFlag( true );
+    m_FemTabLayout.SetFitWidthFlag( false );
     m_FemTabLayout.SetButtonWidth( m_FemTabLayout.GetW() / 2 );
 
     m_FemTabLayout.AddButton( m_DrawNodesToggle, "Draw Nodes" );
     m_FemTabLayout.AddButton( m_DrawElementOrientVecToggle, "Draw Element Orientation Vectors" );
+    m_FemTabLayout.ForceNewLine();
     m_FemTabLayout.AddButton( m_DrawBCNodesToggle, "Draw BCs" );
+    m_FemTabLayout.AddButton( m_DrawConnElemToggle, "Draw Connection Elements" );
+    m_FemTabLayout.ForceNewLine();
     m_FemTabLayout.AddYGap();
 
     m_FemTabLayout.SetSameLineFlag( false );
@@ -464,6 +470,7 @@ bool StructAssemblyScreen::Update()
     m_DrawNodesToggle.Update( curr_assy->m_AssemblySettings.m_DrawNodesFlag.GetID() );
     m_DrawBCNodesToggle.Update( curr_assy->m_AssemblySettings.m_DrawBCNodesFlag.GetID() );
     m_DrawElementOrientVecToggle.Update( curr_assy->m_AssemblySettings.m_DrawElementOrientVecFlag.GetID() );
+    m_DrawConnElemToggle.Update( curr_assy->m_AssemblySettings.m_DrawConnElemFlag.GetID() );
 
     FeaMeshMgr.UpdateAssemblyDisplaySettings( curr_assy->GetID() );
 
@@ -1499,6 +1506,11 @@ void StructAssemblyScreen::LoadDrawObjs( vector< DrawObj* > &draw_obj_vec, bool 
                         }
                     }
                 }
+            }
+
+            if ( FeaMeshMgr.GetAssemblySettingsPtr()->m_DrawAsMeshFlag )
+            {
+                FeaMeshMgr.LoadConnectionDrawObjs( curr_assy, draw_obj_vec );
             }
         }
     }

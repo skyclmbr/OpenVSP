@@ -281,6 +281,7 @@ public:
     BoolParm m_DrawNodesFlag;
     BoolParm m_DrawBCNodesFlag;
     BoolParm m_DrawElementOrientVecFlag;
+    BoolParm m_DrawConnElemFlag;
 
 protected:
 

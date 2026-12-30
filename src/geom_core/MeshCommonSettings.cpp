@@ -627,6 +627,9 @@ AssemblySettings::AssemblySettings() : ParmContainer()
     m_DrawElementOrientVecFlag.Init( "DrawElementOrientVecFlag", "StructSettings", this, false, false, true );
     m_DrawElementOrientVecFlag.SetDescript( "Flag to Draw FeaElement Orientation Vectors" );
 
+    m_DrawConnElemFlag.Init( "DrawConnElemFlag", "StructSettings", this, true, false, true );
+    m_DrawConnElemFlag.SetDescript( "Flag to draw each connection as the elements it writes once meshed" );
+
     m_ExportFileNames.resize( vsp::FEA_NUM_FILE_NAMES );
 }
 

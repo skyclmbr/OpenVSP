@@ -294,7 +294,8 @@ public:
 
 
     // Work out every connection's grids and elements, numbered from connoffset + 1, into m_ConnPlan.
-    virtual void BuildConnectionPlan( FeaAssembly* fea_assembly, long long int connoffset );
+    // quiet leaves the mesh log alone, for the drawing, which builds it again whenever something changes.
+    virtual void BuildConnectionPlan( FeaAssembly* fea_assembly, long long int connoffset, bool quiet = false );
 
     // Give the shell elements around each fixed point with a local hardpoint to a sub-surface of its own,
     // which carries the hardpoint's property.  After TagFeaNodes, as it walks the merged nodes.
@@ -303,6 +304,10 @@ public:
     virtual void WriteConnectionPlanCalculix( FILE* fp, FeaAssembly* fea_assembly );
 
     virtual void ModifyConnDO( FeaConnection* conn, vector < DrawObj* > connDO );
+
+    // Once the assembly's structures are meshed, draw each connection as the elements it writes: RBE2 and RBE3
+    // spiders, CBUSH lines, and a zero length CBUSH as a blue dot in a yellow ring.
+    virtual void LoadConnectionDrawObjs( FeaAssembly* fea_assembly, vector < DrawObj* > &draw_obj_vec );
 
 protected:
 
@@ -315,6 +320,10 @@ protected:
     vector < ConnBlock > m_ConnPlan;
     long long int m_ConnNextNode = 0;     // First node and element IDs past the plan, for CalculiX's extra ones.
     long long int m_ConnNextElem = 0;
+
+    enum { CONN_DO_RBE2, CONN_DO_RBE3, CONN_DO_CBUSH, CONN_DO_BUSH_RING, CONN_DO_BUSH_DOT, CONN_DO_NUM };
+    DrawObj m_ConnElemDO[ CONN_DO_NUM ];
+    string m_ConnDrawKey;                 // What the drawing was built from, to build it again only on a change.
 
     bool m_FeaMeshInProgress;
     bool m_CADOnlyFlag; // Indicates that only meshing should be performed, but the surfaces are still exported
