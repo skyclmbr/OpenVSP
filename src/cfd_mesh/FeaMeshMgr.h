@@ -20,6 +20,7 @@
 #include "StructureMgr.h"
 
 #include <unordered_map>
+#include <map>
 
 using namespace std;
 
@@ -70,6 +71,7 @@ struct ConnBlock
 {
     string m_Name;
     string m_Label = "Connection";        // What the deck calls the block.
+    string m_SourceID;                    // The load attachment rule a load attachment block comes from.
     bool m_Legacy = false;                // An original RBE2 connection: its deck lines stay exactly as they were.
     vector < string > m_Notes;
     vector < ConnGrid > m_Grids;
@@ -311,6 +313,17 @@ public:
     // spiders, CBUSH lines, and a zero length CBUSH as a blue dot in a yellow ring.
     virtual void LoadConnectionDrawObjs( FeaAssembly* fea_assembly, vector < DrawObj* > &draw_obj_vec );
 
+    // A load attachment rule's notes and warnings from the last drawing: each point's node count, and what is wrong.
+    int GetConnDrawBuildCnt() const
+    {
+        return m_ConnDrawBuildCnt;
+    }
+    vector < string > GetLoadAttachNotes( const string &la_id ) const
+    {
+        auto it = m_LoadAttachNotes.find( la_id );
+        return it == m_LoadAttachNotes.end() ? vector < string > () : it->second;
+    }
+
 protected:
 
     virtual void GetMassUnit();
@@ -326,6 +339,8 @@ protected:
     enum { CONN_DO_RBE2, CONN_DO_RBE3, CONN_DO_CBUSH, CONN_DO_BUSH_RING, CONN_DO_BUSH_DOT, CONN_DO_NUM };
     DrawObj m_ConnElemDO[ CONN_DO_NUM ];
     string m_ConnDrawKey;                 // What the drawing was built from, to build it again only on a change.
+    std::map < string, vector < string > > m_LoadAttachNotes;
+    int m_ConnDrawBuildCnt = 0;           // Counts the drawing's rebuilds, so the GUI knows to show new notes.
 
     bool m_FeaMeshInProgress;
     bool m_CADOnlyFlag; // Indicates that only meshing should be performed, but the surfaces are still exported

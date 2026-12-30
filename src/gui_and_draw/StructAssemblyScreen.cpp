@@ -46,6 +46,8 @@ StructAssemblyScreen::StructAssemblyScreen( ScreenMgr* mgr ) : TabScreen( mgr, 5
     Fl_Group* structTabGroup = AddSubGroup( structTab, border );
     Fl_Group* conTab = AddTab( "Connections" );
     Fl_Group* conTabGroup = AddSubScroll( conTab, border );
+    Fl_Group* loadTab = AddTab( "Load Attachments" );
+    Fl_Group* loadTabGroup = AddSubScroll( loadTab, border );
     Fl_Group* femTab = AddTab( "FEM" );
     Fl_Group* femTabGroup = AddSubGroup( femTab, border );
 
@@ -280,6 +282,120 @@ StructAssemblyScreen::StructAssemblyScreen( ScreenMgr* mgr ) : TabScreen( mgr, 5
     m_ConnectionsTabLayout.GetGroup()->resizable( nullptr );
     m_ConnectionsTabLayout.GetGroup()->size( m_ConnectionsTabLayout.GetW(), m_ConnectionsTabLayout.GetY() - m_ConnectionsTabLayout.GetStartY() );
 
+    //=== Load Attachments Tab ===//
+
+    m_LoadsScrollLayout.SetGroupAndScreen( loadTabGroup, this );
+    m_LoadsScrollLayout.AddSubGroupLayout( m_LoadsTabLayout, m_LoadsScrollLayout.GetW() - Fl::scrollbar_size() - 2, 1200 );
+
+    m_LoadsTabLayout.AddDividerBox( "Load Attachment Rules" );
+
+    static int la_col_widths[] = { 170, 70, 70, 150, 0 }; // widths for each column
+    m_LoadAttachBrowser = m_LoadsTabLayout.AddColResizeBrowser( la_col_widths, 4, 80 );
+    m_LoadAttachBrowser->callback( staticScreenCB, this );
+
+    m_LoadsTabLayout.SetSameLineFlag( true );
+    m_LoadsTabLayout.SetFitWidthFlag( false );
+    m_LoadsTabLayout.SetButtonWidth( m_LoadsTabLayout.GetW() / 2 );
+    m_LoadsTabLayout.AddButton( m_AddLoadAttachButton, "Add Rule" );
+    m_LoadsTabLayout.AddButton( m_DelLoadAttachButton, "Delete Rule" );
+    m_LoadsTabLayout.ForceNewLine();
+    m_LoadsTabLayout.SetSameLineFlag( false );
+    m_LoadsTabLayout.SetFitWidthFlag( true );
+
+    m_LoadsTabLayout.SetButtonWidth( m_LoadsTabLayout.GetW() / 4 );
+    m_LoadsTabLayout.SetChoiceButtonWidth( m_LoadsTabLayout.GetW() / 4 );
+    m_LoadsTabLayout.SetSliderWidth( m_LoadsTabLayout.GetW() / 4 );
+
+    m_LoadsTabLayout.AddInput( m_LoadAttachNameInput, "Name" );
+
+    m_LoadsTabLayout.AddDividerBox( "Load Points" );
+
+    m_LoadsTabLayout.AddInput( m_LoadNameFilterInput, "Name Filter" );
+
+    static int lp_col_widths[] = { 230, 200, 50, 0 }; // widths for each column
+    m_LoadPtBrowser = m_LoadsTabLayout.AddColResizeBrowser( lp_col_widths, 3, 70 );
+    m_LoadPtBrowser->callback( staticScreenCB, this );
+
+    m_LoadsTabLayout.SetSameLineFlag( true );
+    m_LoadsTabLayout.SetFitWidthFlag( false );
+    m_LoadsTabLayout.SetChoiceButtonWidth( m_LoadsTabLayout.GetW() / 4 );
+    m_LoadsTabLayout.AddChoice( m_LoadPtChoice, "Fixed Point", 3 * m_LoadsTabLayout.GetW() / 4 );
+    m_LoadsTabLayout.SetChoiceButtonWidth( m_LoadsTabLayout.GetW() / 8 );
+    m_LoadsTabLayout.AddChoice( m_LoadPtSurfIndxChoice, "Index" );
+    m_LoadsTabLayout.ForceNewLine();
+
+    m_LoadsTabLayout.SetButtonWidth( m_LoadsTabLayout.GetW() / 2 );
+    m_LoadsTabLayout.AddButton( m_AddLoadPtButton, "Add Load Point" );
+    m_LoadsTabLayout.AddButton( m_DelLoadPtButton, "Remove Load Point" );
+    m_LoadsTabLayout.ForceNewLine();
+    m_LoadsTabLayout.SetSameLineFlag( false );
+    m_LoadsTabLayout.SetFitWidthFlag( true );
+
+    m_LoadsTabLayout.SetButtonWidth( m_LoadsTabLayout.GetW() / 4 );
+    m_LoadsTabLayout.SetChoiceButtonWidth( m_LoadsTabLayout.GetW() / 4 );
+
+    m_LoadsTabLayout.AddDividerBox( "Generated Load Points" );
+
+    m_LoadsTabLayout.AddButton( m_LoadGenToggle, "Distribute Points Along U Spacing" );
+    m_LoadGenGeomPicker.SetIncludeNone( true );
+    m_LoadsTabLayout.AddGeomPicker( m_LoadGenGeomPicker, 0, "Geom" );
+    m_LoadsTabLayout.AddInput( m_LoadGenPrefixInput, "Name Prefix" );
+    m_LoadsTabLayout.AddButton( m_LoadGenSplitToggle, "Split Strips at Control Surfaces" );
+    m_LoadsTabLayout.AddSlider( m_LoadGenChordSlider, "Chord Frac", 1, "%5.3f" );
+
+    m_LoadsTabLayout.AddDividerBox( "Attached Properties (Shell and Beam)" );
+
+    m_LoadPropBrowser = m_LoadsTabLayout.AddCheckBrowser( 70 );
+    m_LoadPropBrowser->callback( staticScreenCB, this );
+    m_LoadsTabLayout.AddY( 70 - m_LoadsTabLayout.GetStdHeight() );
+
+    m_LoadsTabLayout.AddDividerBox( "Node Selection" );
+
+    m_LoadsTabLayout.AddChoice( m_LoadRegionChoice, "Region" );
+    m_LoadRegionChoice.AddItem( "Slab Along X", vsp::FEA_LOAD_SLAB_X );
+    m_LoadRegionChoice.AddItem( "Slab Along Y", vsp::FEA_LOAD_SLAB_Y );
+    m_LoadRegionChoice.AddItem( "Slab Along Z", vsp::FEA_LOAD_SLAB_Z );
+    m_LoadRegionChoice.AddItem( "Slab Along Vector", vsp::FEA_LOAD_SLAB_VECTOR );
+    m_LoadRegionChoice.AddItem( "Slab Along Parent U", vsp::FEA_LOAD_SLAB_PARENT_U );
+    m_LoadRegionChoice.AddItem( "Slab Along Parent W", vsp::FEA_LOAD_SLAB_PARENT_W );
+    m_LoadRegionChoice.AddItem( "Sphere", vsp::FEA_LOAD_SPHERE );
+    m_LoadRegionChoice.UpdateItems();
+
+    m_LoadsTabLayout.SetSameLineFlag( true );
+    m_LoadsTabLayout.SetFitWidthFlag( false );
+    int lvec_w = m_LoadsTabLayout.GetW() / 4;
+    m_LoadsTabLayout.AddLabel( "Vector:", lvec_w );
+    m_LoadsTabLayout.SetButtonWidth( 15 );
+    m_LoadsTabLayout.SetInputWidth( ( m_LoadsTabLayout.GetW() - lvec_w ) / 3 - 15 );
+    m_LoadsTabLayout.AddInput( m_LoadVecXInput, "X", "%6.3f", 0, 1.0 );
+    m_LoadsTabLayout.AddInput( m_LoadVecYInput, "Y", "%6.3f", 0, 1.0 );
+    m_LoadsTabLayout.AddInput( m_LoadVecZInput, "Z", "%6.3f", 0, 1.0 );
+    m_LoadsTabLayout.ForceNewLine();
+    m_LoadsTabLayout.SetSameLineFlag( false );
+    m_LoadsTabLayout.SetFitWidthFlag( true );
+    m_LoadsTabLayout.SetButtonWidth( m_LoadsTabLayout.GetW() / 4 );
+
+    m_LoadsTabLayout.AddSlider( m_LoadTolSlider, "Tolerance", 1, "%7.4g" );
+    m_LoadsTabLayout.AddButton( m_LoadAutoTolToggle, "Tolerance From U Spacing (Generated Points)" );
+    m_LoadsTabLayout.AddSlider( m_LoadAutoTolFactorSlider, "Spacing Factor", 2, "%5.3f" );
+    m_LoadsTabLayout.AddSlider( m_LoadMinTolSlider, "Min Tolerance", 1, "%7.4g" );
+    m_LoadsTabLayout.AddSlider( m_LoadMaxNodesSlider, "Max Nodes", 50, "%5.0f" );
+    m_LoadsTabLayout.AddButton( m_LoadSkipFixPtToggle, "Skip Nodes at Fixed Points" );
+
+    m_LoadsTabLayout.AddChoice( m_LoadRefCChoice, "RBE3 REFC" );
+    m_LoadRefCChoice.AddItem( "Auto", vsp::FEA_LOAD_REFC_AUTO );
+    m_LoadRefCChoice.AddItem( "123", vsp::FEA_LOAD_REFC_123 );
+    m_LoadRefCChoice.AddItem( "123456", vsp::FEA_LOAD_REFC_123456 );
+    m_LoadRefCChoice.UpdateItems();
+
+    m_LoadsTabLayout.AddDividerBox( "Result (After Meshing)" );
+
+    m_LoadResultBrowser = m_LoadsTabLayout.AddVspBrowser( 110 );
+    m_LoadResultBrowser->type( FL_NORMAL_BROWSER );
+
+    m_LoadsTabLayout.GetGroup()->resizable( nullptr );
+    m_LoadsTabLayout.GetGroup()->size( m_LoadsTabLayout.GetW(), m_LoadsTabLayout.GetY() - m_LoadsTabLayout.GetStartY() );
+
     //=== Output Tab ===//
     m_FemTabLayout.SetGroupAndScreen( femTabGroup, this );
 
@@ -404,6 +520,11 @@ StructAssemblyScreen::StructAssemblyScreen( ScreenMgr* mgr ) : TabScreen( mgr, 5
     m_ConnectionStartSurfIndex = 0;
     m_ConnectionEndSurfIndex = 0;
 
+    m_LoadAttachIndex = 0;
+    m_LoadPtIndex = -1;
+    m_LoadPtChoiceIndex = 0;
+    m_LoadPtSurfIndex = 0;
+    m_ConnDrawBuildCnt = -1;
 }
 
 StructAssemblyScreen::~StructAssemblyScreen()
@@ -443,6 +564,7 @@ bool StructAssemblyScreen::Update()
     UpdateAssemblyTab();
     UpdateStructTab();
     UpdateConnectionTab();
+    UpdateLoadAttachTab();
     UpdateDrawPartBrowser();
 
     if ( !curr_assy )
@@ -897,6 +1019,218 @@ void StructAssemblyScreen::UpdateConnectionTab()
     m_ConnectionSelectBrowser->hposition( h_pos );
 }
 
+FeaLoadAttach* StructAssemblyScreen::GetCurrLoadAttach()
+{
+    FeaAssembly* curr_assy = StructureMgr.GetFeaAssembly( StructureMgr.GetCurrAssemblyIndex() );
+    if ( curr_assy && m_LoadAttachIndex >= 0 && m_LoadAttachIndex < (int)curr_assy->m_LoadAttachVec.size() )
+    {
+        return curr_assy->m_LoadAttachVec[ m_LoadAttachIndex ];
+    }
+    return nullptr;
+}
+
+void StructAssemblyScreen::UpdateLoadAttachTab()
+{
+    int scroll_pos = m_LoadAttachBrowser->vposition();
+    int pt_pos = m_LoadPtBrowser->vposition();
+    int prop_pos = m_LoadPropBrowser->vposition();
+    int result_pos = m_LoadResultBrowser->vposition();
+
+    m_LoadAttachBrowser->clear();
+    m_LoadPtBrowser->clear();
+    m_LoadPropBrowser->clear();
+    m_LoadPropIDs.clear();
+    m_LoadResultBrowser->clear();
+    m_LoadPtChoice.ClearItems();
+    m_LoadPtSurfIndxChoice.ClearItems();
+
+    FeaAssembly* curr_assy = StructureMgr.GetFeaAssembly( StructureMgr.GetCurrAssemblyIndex() );
+
+    if ( !curr_assy )
+    {
+        return;
+    }
+
+    // The fixed points of the assembly, as the Connections tab lists them.
+    for ( size_t i = 0; i < m_FixPtIDs.size(); i++ )
+    {
+        FeaStructure* st = StructureMgr.GetFeaStruct( m_FixPtStructIDs[i] );
+        FeaPart* pt = StructureMgr.GetFeaPart( m_FixPtIDs[i] );
+        if ( st && pt )
+        {
+            m_LoadPtChoice.AddItem( st->GetName() + "_" + pt->GetName(), (int)i );
+        }
+    }
+    m_LoadPtChoice.UpdateItems();
+    if ( m_LoadPtChoiceIndex >= (int)m_FixPtIDs.size() )
+    {
+        m_LoadPtChoiceIndex = 0;
+    }
+    m_LoadPtChoice.SetVal( m_LoadPtChoiceIndex );
+
+    if ( m_LoadPtChoiceIndex < (int)m_FixPtIDs.size() )
+    {
+        FeaFixPoint* fp = dynamic_cast< FeaFixPoint* >( StructureMgr.GetFeaPart( m_FixPtIDs[ m_LoadPtChoiceIndex ] ) );
+        if ( fp )
+        {
+            for ( int i = 0; i < fp->NumFixPoints(); i++ )
+            {
+                m_LoadPtSurfIndxChoice.AddItem( to_string( i ), i );
+            }
+        }
+    }
+    m_LoadPtSurfIndxChoice.UpdateItems();
+    m_LoadPtSurfIndxChoice.SetVal( m_LoadPtSurfIndex );
+
+    static const char* region_names[] = { "Slab X", "Slab Y", "Slab Z", "Slab Vector", "Slab Parent U", "Slab Parent W", "Sphere" };
+
+    m_LoadAttachBrowser->column_char( ':' );
+    m_LoadAttachBrowser->add( "@b@.NAME:@b@.POINTS:@b@.PROPS:@b@.REGION" );
+    for ( FeaLoadAttach* la : curr_assy->m_LoadAttachVec )
+    {
+        if ( !la )
+        {
+            continue;
+        }
+        string npts = to_string( la->GetLoadPts( curr_assy ).size() );
+        if ( la->m_GenFlag() )
+        {
+            npts += "+gen";
+        }
+        int ireg = la->m_Region();
+        string reg = ( ireg >= 0 && ireg < vsp::FEA_NUM_LOAD_REGIONS ) ? region_names[ ireg ] : "?";
+        string line = la->GetName() + ":" + npts + ":" + to_string( la->m_PropertyIDVec.size() ) + ":" + reg;
+        m_LoadAttachBrowser->add( line.c_str() );
+    }
+
+    if ( m_LoadAttachIndex >= (int)curr_assy->m_LoadAttachVec.size() )
+    {
+        m_LoadAttachIndex = (int)curr_assy->m_LoadAttachVec.size() - 1;
+    }
+    if ( m_LoadAttachIndex >= 0 )
+    {
+        m_LoadAttachBrowser->select( m_LoadAttachIndex + 2 );
+    }
+    m_LoadAttachBrowser->vposition( scroll_pos );
+
+    FeaLoadAttach* la = GetCurrLoadAttach();
+
+    // Everything below needs a rule.
+    vector < GuiDevice* > devs = { &m_DelLoadAttachButton, &m_LoadAttachNameInput, &m_LoadNameFilterInput, &m_LoadPtChoice,
+                                   &m_LoadPtSurfIndxChoice, &m_AddLoadPtButton, &m_DelLoadPtButton, &m_LoadGenToggle,
+                                   &m_LoadGenPrefixInput, &m_LoadGenSplitToggle, &m_LoadGenChordSlider, &m_LoadRegionChoice,
+                                   &m_LoadTolSlider, &m_LoadVecXInput, &m_LoadVecYInput, &m_LoadVecZInput, &m_LoadAutoTolToggle,
+                                   &m_LoadAutoTolFactorSlider, &m_LoadMinTolSlider, &m_LoadMaxNodesSlider, &m_LoadSkipFixPtToggle,
+                                   &m_LoadRefCChoice };
+    if ( !la )
+    {
+        for ( GuiDevice* d : devs )
+        {
+            d->Deactivate();
+        }
+        m_LoadGenGeomPicker.Deactivate();
+        m_LoadPtBrowser->deactivate();
+        m_LoadPropBrowser->deactivate();
+        return;
+    }
+    for ( GuiDevice* d : devs )
+    {
+        d->Activate();
+    }
+    m_LoadPtBrowser->activate();
+    m_LoadPropBrowser->activate();
+
+    m_LoadAttachNameInput.Update( la->GetName() );
+    m_LoadNameFilterInput.Update( la->m_NameFilter );
+
+    m_LoadPtBrowser->column_char( ':' );
+    m_LoadPtBrowser->add( "@b@.STRUCT:@b@.LISTED LOAD POINTS:@b@.INDEX:" );
+    for ( const FeaConnPoint &p : la->m_Points )
+    {
+        FeaStructure* st = StructureMgr.GetFeaStruct( p.m_StructID );
+        FeaPart* pt = StructureMgr.GetFeaPart( p.m_FixPtID );
+        string line = ( st ? st->GetName() : string( "?" ) ) + ":" + ( pt ? pt->GetName() : string( "?" ) ) + ":" + to_string( p.m_SurfIndex );
+        m_LoadPtBrowser->add( line.c_str() );
+    }
+    if ( m_LoadPtIndex >= (int)la->m_Points.size() )
+    {
+        m_LoadPtIndex = (int)la->m_Points.size() - 1;
+    }
+    if ( m_LoadPtIndex >= 0 )
+    {
+        m_LoadPtBrowser->select( m_LoadPtIndex + 2 );
+    }
+
+    m_LoadGenToggle.Update( la->m_GenFlag.GetID() );
+    m_LoadGenGeomPicker.SetGeomChoice( la->m_GenGeomID );
+    m_LoadGenGeomPicker.Update();
+    m_LoadGenPrefixInput.Update( la->m_GenPrefix );
+    m_LoadGenSplitToggle.Update( la->m_GenSplitControl.GetID() );
+    m_LoadGenChordSlider.Update( la->m_GenChordFrac.GetID() );
+
+    bool gen = la->m_GenFlag();
+    if ( gen )
+    {
+        m_LoadGenGeomPicker.Activate();
+    }
+    else
+    {
+        m_LoadGenGeomPicker.Deactivate();
+    }
+    ActivateIf( m_LoadGenPrefixInput, gen );
+    ActivateIf( m_LoadGenSplitToggle, gen );
+    ActivateIf( m_LoadGenChordSlider, gen );
+
+    // Only shell and beam properties take load attachments.
+    vector < FeaProperty* > props = StructureMgr.GetFeaPropertyVec();
+    for ( FeaProperty* prop : props )
+    {
+        if ( prop && ( prop->m_FeaPropertyType() == vsp::FEA_SHELL || prop->m_FeaPropertyType() == vsp::FEA_BEAM ) )
+        {
+            string label = prop->GetName() + ( prop->m_FeaPropertyType() == vsp::FEA_SHELL ? "  (shell)" : "  (beam)" );
+            m_LoadPropBrowser->add( label.c_str(), vector_contains_val( la->m_PropertyIDVec, prop->GetID() ) ? 1 : 0 );
+            m_LoadPropIDs.push_back( prop->GetID() );
+        }
+    }
+
+    m_LoadRegionChoice.Update( la->m_Region.GetID() );
+    m_LoadTolSlider.Update( la->m_Tol.GetID() );
+    m_LoadVecXInput.Update( la->m_VecX.GetID() );
+    m_LoadVecYInput.Update( la->m_VecY.GetID() );
+    m_LoadVecZInput.Update( la->m_VecZ.GetID() );
+    m_LoadAutoTolToggle.Update( la->m_AutoTol.GetID() );
+    m_LoadAutoTolFactorSlider.Update( la->m_AutoTolFactor.GetID() );
+    m_LoadMinTolSlider.Update( la->m_MinTol.GetID() );
+    m_LoadMaxNodesSlider.Update( la->m_MaxNodes.GetID() );
+    m_LoadSkipFixPtToggle.Update( la->m_SkipFixPtNodes.GetID() );
+    m_LoadRefCChoice.Update( la->m_RefC.GetID() );
+
+    bool vec = la->m_Region() == vsp::FEA_LOAD_SLAB_VECTOR;
+    ActivateIf( m_LoadVecXInput, vec );
+    ActivateIf( m_LoadVecYInput, vec );
+    ActivateIf( m_LoadVecZInput, vec );
+    bool autotol = gen && la->m_AutoTol();
+    ActivateIf( m_LoadAutoTolToggle, gen );
+    ActivateIf( m_LoadAutoTolFactorSlider, autotol );
+    ActivateIf( m_LoadMinTolSlider, autotol );
+
+    vector < string > notes = FeaMeshMgr.GetLoadAttachNotes( la->GetID() );
+    if ( notes.empty() )
+    {
+        m_LoadResultBrowser->add( "Mesh the assembly, with Draw as Mesh on, to see each point's nodes." );
+    }
+    for ( const string &n : notes )
+    {
+        // Warnings in red.  @. stops a leading @ in a name being read as a format code.
+        string line = ( n.compare( 0, 8, "Warning:" ) == 0 ? "@C1@." : "@." ) + n;
+        m_LoadResultBrowser->add( line.c_str() );
+    }
+
+    m_LoadPtBrowser->vposition( pt_pos );
+    m_LoadPropBrowser->vposition( prop_pos );
+    m_LoadResultBrowser->vposition( result_pos );
+}
+
 void StructAssemblyScreen::UpdateDrawPartBrowser()
 {
     //==== Draw Part Browser ====//
@@ -1059,6 +1393,31 @@ void StructAssemblyScreen::CallBack( Fl_Widget* w )
     else if ( w == m_ManualPtBrowser )
     {
         m_ManualPtIndex = m_ManualPtBrowser->value() - 2;
+    }
+    else if ( w == m_LoadAttachBrowser )
+    {
+        m_LoadAttachIndex = m_LoadAttachBrowser->value() - 2;
+        m_LoadPtIndex = -1;
+    }
+    else if ( w == m_LoadPtBrowser )
+    {
+        m_LoadPtIndex = m_LoadPtBrowser->value() - 2;
+    }
+    else if ( w == m_LoadPropBrowser )
+    {
+        FeaLoadAttach* la = GetCurrLoadAttach();
+        if ( la )
+        {
+            la->m_PropertyIDVec.clear();
+            for ( int i = 0; i < (int)m_LoadPropIDs.size(); i++ )
+            {
+                if ( m_LoadPropBrowser->checked( i + 1 ) )
+                {
+                    la->m_PropertyIDVec.push_back( m_LoadPropIDs[i] );
+                }
+            }
+            MarkDOChanged();
+        }
     }
     else if ( w == m_DrawPartSelectBrowser )
     {
@@ -1355,6 +1714,96 @@ void StructAssemblyScreen::GuiDeviceCallBack( GuiDevice* device )
         }
         MarkDOChanged();
     }
+    else if ( device == &m_AddLoadAttachButton )
+    {
+        if ( curr_assy )
+        {
+            curr_assy->AddLoadAttach();
+            m_LoadAttachIndex = (int)curr_assy->m_LoadAttachVec.size() - 1;
+            m_LoadPtIndex = -1;
+            MarkDOChanged();
+        }
+    }
+    else if ( device == &m_DelLoadAttachButton )
+    {
+        FeaLoadAttach* la = GetCurrLoadAttach();
+        if ( curr_assy && la )
+        {
+            curr_assy->DelLoadAttach( la->GetID() );
+            m_LoadPtIndex = -1;
+            MarkDOChanged();
+        }
+    }
+    else if ( device == &m_LoadAttachNameInput )
+    {
+        FeaLoadAttach* la = GetCurrLoadAttach();
+        if ( la )
+        {
+            la->SetName( m_LoadAttachNameInput.GetString() );
+        }
+    }
+    else if ( device == &m_LoadNameFilterInput )
+    {
+        FeaLoadAttach* la = GetCurrLoadAttach();
+        if ( la )
+        {
+            la->m_NameFilter = m_LoadNameFilterInput.GetString();
+            MarkDOChanged();
+        }
+    }
+    else if ( device == &m_LoadPtChoice )
+    {
+        m_LoadPtChoiceIndex = m_LoadPtChoice.GetVal();
+        m_LoadPtSurfIndex = 0;
+    }
+    else if ( device == &m_LoadPtSurfIndxChoice )
+    {
+        m_LoadPtSurfIndex = m_LoadPtSurfIndxChoice.GetVal();
+    }
+    else if ( device == &m_AddLoadPtButton )
+    {
+        FeaLoadAttach* la = GetCurrLoadAttach();
+        if ( la && m_LoadPtChoiceIndex < (int)m_FixPtIDs.size() )
+        {
+            if ( la->AddPoint( m_FixPtIDs[ m_LoadPtChoiceIndex ], m_FixPtStructIDs[ m_LoadPtChoiceIndex ], m_LoadPtSurfIndex ) )
+            {
+                m_LoadPtIndex = (int)la->m_Points.size() - 1;
+            }
+            else
+            {
+                AddOutputText( "That point is already one of the rule's load points.\n" );
+            }
+            MarkDOChanged();
+        }
+    }
+    else if ( device == &m_DelLoadPtButton )
+    {
+        FeaLoadAttach* la = GetCurrLoadAttach();
+        if ( la )
+        {
+            la->DelPoint( m_LoadPtIndex );
+            MarkDOChanged();
+        }
+    }
+    else if ( device == &m_LoadGenGeomPicker )
+    {
+        FeaLoadAttach* la = GetCurrLoadAttach();
+        if ( la )
+        {
+            string gid = m_LoadGenGeomPicker.GetGeomChoice();
+            la->m_GenGeomID = veh->FindGeom( gid ) ? gid : string();
+            MarkDOChanged();
+        }
+    }
+    else if ( device == &m_LoadGenPrefixInput )
+    {
+        FeaLoadAttach* la = GetCurrLoadAttach();
+        if ( la )
+        {
+            la->m_GenPrefix = m_LoadGenPrefixInput.GetString();
+            MarkDOChanged();
+        }
+    }
     else if ( device == &m_SelectStlFile )
     {
         if ( curr_assy )
@@ -1419,6 +1868,25 @@ void StructAssemblyScreen::GuiDeviceCallBack( GuiDevice* device )
             {
                 curr_assy->m_AssemblySettings.SetExportFileName( newfile, vsp::FEA_GMSH_FILE_NAME );
             }
+        }
+    }
+
+    // A load attachment setting changed: redraw the attachments.  A slider calls back with its own parts,
+    // so look at the rules' parms rather than at the device.
+    if ( curr_assy )
+    {
+        string key;
+        for ( FeaLoadAttach* la : curr_assy->m_LoadAttachVec )
+        {
+            if ( la )
+            {
+                key += la->ParmValueKey() + ";";
+            }
+        }
+        if ( key != m_LoadAttachParmKey )
+        {
+            m_LoadAttachParmKey = key;
+            MarkDOChanged();
         }
     }
 
@@ -1511,6 +1979,13 @@ void StructAssemblyScreen::LoadDrawObjs( vector< DrawObj* > &draw_obj_vec, bool 
             if ( FeaMeshMgr.GetAssemblySettingsPtr()->m_DrawAsMeshFlag )
             {
                 FeaMeshMgr.LoadConnectionDrawObjs( curr_assy, draw_obj_vec );
+
+                // The load attachment results come from the drawing, so show them once it is rebuilt.
+                if ( FeaMeshMgr.GetConnDrawBuildCnt() != m_ConnDrawBuildCnt )
+                {
+                    m_ConnDrawBuildCnt = FeaMeshMgr.GetConnDrawBuildCnt();
+                    m_ScreenMgr->SetUpdateFlag( true );
+                }
             }
         }
     }

@@ -9156,6 +9156,33 @@ void FeaConnection::SetDrawObjHighlight ( bool highlight )
 //================= FeaLoadAttach ==================//
 //////////////////////////////////////////////////////
 
+// Every parm's value in a container's parm list, as one string.
+static string ParmValueKeyOf( const vector < string > &parm_ids )
+{
+    string key;
+    for ( const string &pid : parm_ids )
+    {
+        Parm* p = ParmMgr.FindParm( pid );
+        if ( p )
+        {
+            char buf[64];
+            snprintf( buf, sizeof( buf ), "%.17g,", p->Get() );
+            key += buf;
+        }
+    }
+    return key;
+}
+
+string FeaConnection::ParmValueKey() const
+{
+    return ParmValueKeyOf( m_ParmVec );
+}
+
+string FeaLoadAttach::ParmValueKey() const
+{
+    return ParmValueKeyOf( m_ParmVec );
+}
+
 FeaLoadAttach::FeaLoadAttach()
 {
     m_Name = "LoadAttach";

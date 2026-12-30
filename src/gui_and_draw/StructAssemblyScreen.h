@@ -50,6 +50,7 @@ public:
     virtual void UpdateAssemblyTab();
     virtual void UpdateStructTab();
     virtual void UpdateConnectionTab();
+    virtual void UpdateLoadAttachTab();
     virtual void UpdateDrawPartBrowser();
 
     virtual void LoadDrawObjs( vector< DrawObj* > &draw_obj_vec, bool always = false );
@@ -69,6 +70,8 @@ private:
     GroupLayout m_StructureTabLayout;
     GroupLayout m_ConnectionsScrollLayout;
     GroupLayout m_ConnectionsTabLayout;
+    GroupLayout m_LoadsScrollLayout;
+    GroupLayout m_LoadsTabLayout;
     GroupLayout m_FemTabLayout;
 
     //===== Console Items =====//
@@ -148,6 +151,50 @@ private:
     CheckButtonBit m_RxButton;
     CheckButtonBit m_RyButton;
     CheckButtonBit m_RzButton;
+
+    //===== Load Attachment Items =====//
+    FeaLoadAttach* GetCurrLoadAttach();
+
+    ColResizeBrowser* m_LoadAttachBrowser;
+    int m_LoadAttachIndex;
+    TriggerButton m_AddLoadAttachButton;
+    TriggerButton m_DelLoadAttachButton;
+    StringInput m_LoadAttachNameInput;
+
+    StringInput m_LoadNameFilterInput;
+    ColResizeBrowser* m_LoadPtBrowser;
+    int m_LoadPtIndex;
+    Choice m_LoadPtChoice;
+    Choice m_LoadPtSurfIndxChoice;
+    int m_LoadPtChoiceIndex;
+    int m_LoadPtSurfIndex;
+    TriggerButton m_AddLoadPtButton;
+    TriggerButton m_DelLoadPtButton;
+
+    ToggleButton m_LoadGenToggle;
+    GeomPicker m_LoadGenGeomPicker;
+    StringInput m_LoadGenPrefixInput;
+    ToggleButton m_LoadGenSplitToggle;
+    SliderAdjRangeInput m_LoadGenChordSlider;
+
+    Fl_Check_Browser* m_LoadPropBrowser;
+    vector < string > m_LoadPropIDs;
+
+    Choice m_LoadRegionChoice;
+    SliderAdjRangeInput m_LoadTolSlider;
+    Input m_LoadVecXInput;
+    Input m_LoadVecYInput;
+    Input m_LoadVecZInput;
+    ToggleButton m_LoadAutoTolToggle;
+    SliderAdjRangeInput m_LoadAutoTolFactorSlider;
+    SliderAdjRangeInput m_LoadMinTolSlider;
+    SliderAdjRangeInput m_LoadMaxNodesSlider;
+    ToggleButton m_LoadSkipFixPtToggle;
+    Choice m_LoadRefCChoice;
+
+    Fl_Browser* m_LoadResultBrowser;
+    int m_ConnDrawBuildCnt;
+    string m_LoadAttachParmKey;
 
     //===== FEM Items =====//
     ToggleButton m_StlFile;

@@ -1123,6 +1123,10 @@ public:
 
     virtual BitMask GetAsBitMask();
 
+    // Every parm's value, to tell when the connection's drawing is out of date.  Int and bool parms don't
+    // move the change count.
+    string ParmValueKey() const;
+
     virtual xmlNodePtr EncodeXml( xmlNodePtr & node );
     virtual xmlNodePtr DecodeXml( xmlNodePtr & node );
 
@@ -1196,6 +1200,9 @@ public:
 
     bool AddPoint( const string &fixptid, const string &structid, int surfindex );
     bool DelPoint( int index );
+
+    // Every parm's value, to tell when the rule's drawing is out of date.
+    string ParmValueKey() const;
 
     // The load points: the listed ones, then every copy of each fixed point in the assembly whose name
     // matches the filter, in order and once each.

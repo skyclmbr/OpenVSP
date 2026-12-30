@@ -5388,6 +5388,7 @@ void FeaMeshMgrSingleton::BuildConnectionPlan( FeaAssembly* fea_assembly, long l
             m_ConnPlan.emplace_back();
             m_ConnPlan[ iblock ].m_Name = la->GetName();
             m_ConnPlan[ iblock ].m_Label = "Load attachment";
+            m_ConnPlan[ iblock ].m_SourceID = la->GetID();
 
             // The node pool: every exported node of an element with one of the rule's properties.
             vector < int > props;
@@ -6543,6 +6544,11 @@ void FeaMeshMgrSingleton::LoadConnectionDrawObjs( FeaAssembly* fea_assembly, vec
 
     if ( !any_mesh )
     {
+        if ( !m_LoadAttachNotes.empty() )
+        {
+            m_LoadAttachNotes.clear();
+            m_ConnDrawBuildCnt++;
+        }
         return;
     }
 
@@ -6550,12 +6556,29 @@ void FeaMeshMgrSingleton::LoadConnectionDrawObjs( FeaAssembly* fea_assembly, vec
     {
         if ( conn )
         {
-            key += conn->GetID() + ":" + std::to_string( conn->GetLatestChangeCnt() ) + ":" + conn->m_StartStructID + conn->m_StartFixPtID + ":" +
+            key += conn->GetID() + ":" + conn->ParmValueKey() + ":" + conn->m_StartStructID + conn->m_StartFixPtID + ":" +
                    conn->m_BushPropertyID + ";";
             for ( const FeaConnPoint &pt : conn->GetConnectedPts() )
             {
                 key += pt.m_StructID + pt.m_FixPtID + ":" + std::to_string( pt.m_SurfIndex ) + ",";
             }
+        }
+    }
+    for ( FeaLoadAttach* la : fea_assembly->m_LoadAttachVec )
+    {
+        if ( la )
+        {
+            key += la->GetID() + ":" + la->GetName() + ":" + la->ParmValueKey() + ":" + la->m_NameFilter + ":" + la->m_GenGeomID + ":" +
+                   la->m_GenPrefix + ":";
+            for ( const FeaConnPoint &pt : la->m_Points )
+            {
+                key += pt.m_StructID + pt.m_FixPtID + ":" + std::to_string( pt.m_SurfIndex ) + ",";
+            }
+            for ( const string &pid : la->m_PropertyIDVec )
+            {
+                key += pid + ",";
+            }
+            key += ";";
         }
     }
     for ( FeaProperty* prop : StructureMgr.GetFeaPropertyVec() )
@@ -6618,8 +6641,15 @@ void FeaMeshMgrSingleton::LoadConnectionDrawObjs( FeaAssembly* fea_assembly, vec
             lenscale = 1.0;
         }
 
+        m_ConnDrawBuildCnt++;
+        m_LoadAttachNotes.clear();
         for ( const ConnBlock &block : m_ConnPlan )
         {
+            if ( !block.m_SourceID.empty() )
+            {
+                m_LoadAttachNotes[ block.m_SourceID ] = block.m_Notes;
+            }
+
             for ( const ConnElem &e : block.m_Elems )
             {
                 vec3d a = e.m_RefPnt / lenscale;
