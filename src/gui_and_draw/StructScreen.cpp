@@ -1838,6 +1838,7 @@ StructScreen::StructScreen( ScreenMgr* mgr ) : TabScreen( mgr, 550, 554 + STRUCT
     m_MeshTabLayout.AddButton( m_ConvertToQuadsToggle, "Convert to Quads" );
     m_MeshTabLayout.AddButton( m_HighOrderElementToggle, "High order Elements" );
     m_MeshTabLayout.AddButton( m_BeamPerElementNormalToggle, "Beam Per-Element Normal Vectors" );
+    m_MeshTabLayout.AddButton( m_LegacySpiderBlocksToggle, "Write Spider Points in Own Blocks and Sets (Legacy)" );
 
     m_MeshTabLayout.AddYGap();
     m_MeshTabLayout.AddDividerBox( "FEA Index Offsets" );
@@ -3864,6 +3865,7 @@ bool StructScreen::Update()
             m_MassFile.Update( curr_struct->GetStructSettingsPtr()->GetExportFileFlag( vsp::FEA_MASS_FILE_NAME )->GetID() );
             m_NastFile.Update( curr_struct->GetStructSettingsPtr()->GetExportFileFlag( vsp::FEA_NASTRAN_FILE_NAME )->GetID() );
             m_NkeyFile.Update( curr_struct->GetStructSettingsPtr()->GetExportFileFlag( vsp::FEA_NKEY_FILE_NAME )->GetID() );
+            m_LegacySpiderBlocksToggle.Update( curr_struct->GetStructSettingsPtr()->m_LegacySpiderBlocks.GetID() );
             m_CalcFile.Update( curr_struct->GetStructSettingsPtr()->GetExportFileFlag( vsp::FEA_CALCULIX_FILE_NAME )->GetID() );
             m_StlFile.Update( curr_struct->GetStructSettingsPtr()->GetExportFileFlag( vsp::FEA_STL_FILE_NAME )->GetID() );
             m_GmshFile.Update( curr_struct->GetStructSettingsPtr()->GetExportFileFlag( vsp::FEA_GMSH_FILE_NAME )->GetID() );

@@ -529,6 +529,7 @@ private:
     ToggleButton m_MassFile;
     ToggleButton m_NastFile;
     ToggleButton m_NkeyFile;
+    ToggleButton m_LegacySpiderBlocksToggle;
     ToggleButton m_CalcFile;
 
     TriggerButton m_SelectStlFile;

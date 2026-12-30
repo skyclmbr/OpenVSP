@@ -67,6 +67,7 @@ private:
     GroupLayout m_BorderConsoleLayout;
     GroupLayout m_AssemblyTabLayout;
     GroupLayout m_StructureTabLayout;
+    GroupLayout m_ConnectionsScrollLayout;
     GroupLayout m_ConnectionsTabLayout;
     GroupLayout m_FemTabLayout;
 
@@ -122,6 +123,22 @@ private:
 
     TriggerButton m_AddConnectionButton;
     TriggerButton m_DelConnectionButton;
+
+    Choice m_ConnTypeChoice;
+    Choice m_SpiderModeChoice;
+    SliderAdjRangeInput m_SpiderRingsSlider;
+    SliderAdjRangeInput m_SpiderRadiusSlider;
+    Choice m_BushPropChoice;
+    vector < string > m_BushPropIDs;
+    Choice m_BushOrientChoice;
+    Input m_BushOrientXInput;
+    Input m_BushOrientYInput;
+    Input m_BushOrientZInput;
+    Choice m_ManualElemChoice;
+    ColResizeBrowser* m_ManualPtBrowser;
+    int m_ManualPtIndex;
+    TriggerButton m_AddManualPtButton;
+    TriggerButton m_DelManualPtButton;
 
     Choice m_FeaConnModeChoice;
 

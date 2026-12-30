@@ -45,7 +45,7 @@ StructAssemblyScreen::StructAssemblyScreen( ScreenMgr* mgr ) : TabScreen( mgr, 5
     Fl_Group* structTab = AddTab( "Structures" );
     Fl_Group* structTabGroup = AddSubGroup( structTab, border );
     Fl_Group* conTab = AddTab( "Connections" );
-    Fl_Group* conTabGroup = AddSubGroup( conTab, border );
+    Fl_Group* conTabGroup = AddSubScroll( conTab, border );
     Fl_Group* femTab = AddTab( "FEM" );
     Fl_Group* femTabGroup = AddSubGroup( femTab, border );
 
@@ -149,13 +149,15 @@ StructAssemblyScreen::StructAssemblyScreen( ScreenMgr* mgr ) : TabScreen( mgr, 5
 
     //=== Connection Tab ===//
 
-    m_ConnectionsTabLayout.SetGroupAndScreen( conTabGroup, this );
+    // The tab scrolls.  Its contents stop short of the scroll bar.
+    m_ConnectionsScrollLayout.SetGroupAndScreen( conTabGroup, this );
+    m_ConnectionsScrollLayout.AddSubGroupLayout( m_ConnectionsTabLayout, m_ConnectionsScrollLayout.GetW() - Fl::scrollbar_size() - 2, 1000 );
 
     m_ConnectionsTabLayout.AddDividerBox( "Connection Selection" );
 
     static int con_col_widths[] = { 100, 75, 25, 100, 75, 25, 0 }; // widths for each column
 
-    m_ConnectionSelectBrowser = m_ConnectionsTabLayout.AddColResizeBrowser( con_col_widths, 6, browser_h );
+    m_ConnectionSelectBrowser = m_ConnectionsTabLayout.AddColResizeBrowser( con_col_widths, 6, 100 );
     m_ConnectionSelectBrowser->callback( staticScreenCB, this );
 
     m_ConnectionsTabLayout.SetSameLineFlag( true );
@@ -164,12 +166,12 @@ StructAssemblyScreen::StructAssemblyScreen( ScreenMgr* mgr ) : TabScreen( mgr, 5
     m_ConnectionsTabLayout.SetChoiceButtonWidth( m_ConnectionsTabLayout.GetRemainX() / 4 );
     m_ConnectionsTabLayout.SetSliderWidth( m_ConnectionsTabLayout.GetRemainX() / 4 );
 
-    m_ConnectionsTabLayout.AddChoice( m_ConnectionStartChoice, "Independent" );
+    m_ConnectionsTabLayout.AddChoice( m_ConnectionStartChoice, "Ref Point" );
     m_ConnectionsTabLayout.AddChoice( m_ConnectionStartSurfIndxChoice, "Index" );
 
     m_ConnectionsTabLayout.ForceNewLine();
 
-    m_ConnectionsTabLayout.AddChoice( m_ConnectionEndChoice, "Dependent" );
+    m_ConnectionsTabLayout.AddChoice( m_ConnectionEndChoice, "Connected Point" );
     m_ConnectionsTabLayout.AddChoice( m_ConnectionEndSurfIndxChoice, "Index" );
 
     m_ConnectionsTabLayout.ForceNewLine();
@@ -183,7 +185,72 @@ StructAssemblyScreen::StructAssemblyScreen( ScreenMgr* mgr ) : TabScreen( mgr, 5
     m_ConnectionsTabLayout.SetSameLineFlag( false );
     m_ConnectionsTabLayout.SetFitWidthFlag( true );
 
-    m_ConnectionsTabLayout.AddDividerBox( "Connection Properties" );
+    m_ConnectionsTabLayout.AddDividerBox( "Connection Definition" );
+
+    m_ConnectionsTabLayout.SetChoiceButtonWidth( m_ConnectionsTabLayout.GetW() / 4 );
+    m_ConnectionsTabLayout.SetSliderWidth( m_ConnectionsTabLayout.GetW() / 4 );
+
+    m_ConnectionsTabLayout.AddChoice( m_ConnTypeChoice, "Type" );
+    m_ConnTypeChoice.AddItem( "RBE2 (original)", vsp::FEA_CONN_RBE2 );
+    m_ConnTypeChoice.AddItem( "RBE3-CBUSH-RBE3", vsp::FEA_CONN_RBE3_CBUSH_RBE3 );
+    m_ConnTypeChoice.AddItem( "RBE3", vsp::FEA_CONN_RBE3 );
+    m_ConnTypeChoice.AddItem( "CBUSH", vsp::FEA_CONN_CBUSH );
+    m_ConnTypeChoice.AddItem( "Manual (one Ref Point to many)", vsp::FEA_CONN_MANUAL );
+    m_ConnTypeChoice.UpdateItems();
+
+    m_ConnectionsTabLayout.AddChoice( m_SpiderModeChoice, "Spider" );
+    m_SpiderModeChoice.AddItem( "None", vsp::FEA_SPIDER_NONE );
+    m_SpiderModeChoice.AddItem( "Rings of Elements", vsp::FEA_SPIDER_RINGS );
+    m_SpiderModeChoice.AddItem( "Radius", vsp::FEA_SPIDER_RADIUS );
+    m_SpiderModeChoice.UpdateItems();
+
+    m_ConnectionsTabLayout.SetButtonWidth( m_ConnectionsTabLayout.GetW() / 4 );
+    m_ConnectionsTabLayout.AddSlider( m_SpiderRingsSlider, "Rings", 10, "%5.0f" );
+    m_ConnectionsTabLayout.AddSlider( m_SpiderRadiusSlider, "Radius", 1, "%7.4g" );
+
+    m_ConnectionsTabLayout.AddChoice( m_BushPropChoice, "Bush Property" );
+
+    m_ConnectionsTabLayout.SetSameLineFlag( true );
+    m_ConnectionsTabLayout.SetFitWidthFlag( false );
+
+    int orient_w = m_ConnectionsTabLayout.GetW() / 2;
+    m_ConnectionsTabLayout.SetChoiceButtonWidth( m_ConnectionsTabLayout.GetW() / 4 );
+    m_ConnectionsTabLayout.AddChoice( m_BushOrientChoice, "Bush Axes", orient_w );
+    m_BushOrientChoice.AddItem( "Auto", vsp::FEA_BUSH_ORIENT_AUTO );
+    m_BushOrientChoice.AddItem( "Global", vsp::FEA_BUSH_ORIENT_GLOBAL );
+    m_BushOrientChoice.AddItem( "Vector", vsp::FEA_BUSH_ORIENT_VECTOR );
+    m_BushOrientChoice.UpdateItems();
+
+    m_ConnectionsTabLayout.SetButtonWidth( 15 );
+    m_ConnectionsTabLayout.SetInputWidth( ( m_ConnectionsTabLayout.GetW() - orient_w ) / 3 - 15 );
+    m_ConnectionsTabLayout.AddInput( m_BushOrientXInput, "X", "%6.3f", 0, 1.0 );
+    m_ConnectionsTabLayout.AddInput( m_BushOrientYInput, "Y", "%6.3f", 0, 1.0 );
+    m_ConnectionsTabLayout.AddInput( m_BushOrientZInput, "Z", "%6.3f", 0, 1.0 );
+    m_ConnectionsTabLayout.ForceNewLine();
+
+    m_ConnectionsTabLayout.SetSameLineFlag( false );
+    m_ConnectionsTabLayout.SetFitWidthFlag( true );
+
+    m_ConnectionsTabLayout.AddChoice( m_ManualElemChoice, "Manual Element" );
+    m_ManualElemChoice.AddItem( "RBE3", vsp::FEA_MANUAL_RBE3 );
+    m_ManualElemChoice.AddItem( "RBE2", vsp::FEA_MANUAL_RBE2 );
+    m_ManualElemChoice.UpdateItems();
+
+    static int manual_col_widths[] = { 230, 200, 50, 0 }; // widths for each column
+    m_ManualPtBrowser = m_ConnectionsTabLayout.AddColResizeBrowser( manual_col_widths, 3, 70 );
+    m_ManualPtBrowser->callback( staticScreenCB, this );
+
+    m_ConnectionsTabLayout.SetSameLineFlag( true );
+    m_ConnectionsTabLayout.SetFitWidthFlag( false );
+    m_ConnectionsTabLayout.SetButtonWidth( m_ConnectionsTabLayout.GetW() / 2 );
+    m_ConnectionsTabLayout.AddButton( m_AddManualPtButton, "Add Connected Point" );
+    m_ConnectionsTabLayout.AddButton( m_DelManualPtButton, "Remove Connected Point" );
+    m_ConnectionsTabLayout.ForceNewLine();
+
+    m_ConnectionsTabLayout.SetSameLineFlag( false );
+    m_ConnectionsTabLayout.SetFitWidthFlag( true );
+
+    m_ConnectionsTabLayout.AddDividerBox( "Connected Degrees of Freedom" );
 
     m_ConnectionsTabLayout.AddChoice( m_FeaConnModeChoice, "Mode" );
     m_FeaConnModeChoice.AddItem( "User", vsp::FEA_BCM_USER );
@@ -208,6 +275,10 @@ StructAssemblyScreen::StructAssemblyScreen( ScreenMgr* mgr ) : TabScreen( mgr, 5
     m_ConnectionsTabLayout.AddButton( m_RxButton, "X", 1 << 3 );
     m_ConnectionsTabLayout.AddButton( m_RyButton, "Y", 1 << 4 );
     m_ConnectionsTabLayout.AddButton( m_RzButton, "Z", 1 << 5 );
+    m_ConnectionsTabLayout.ForceNewLine();
+
+    m_ConnectionsTabLayout.GetGroup()->resizable( nullptr );
+    m_ConnectionsTabLayout.GetGroup()->size( m_ConnectionsTabLayout.GetW(), m_ConnectionsTabLayout.GetY() - m_ConnectionsTabLayout.GetStartY() );
 
     //=== Output Tab ===//
     m_FemTabLayout.SetGroupAndScreen( femTabGroup, this );
@@ -317,6 +388,7 @@ StructAssemblyScreen::StructAssemblyScreen( ScreenMgr* mgr ) : TabScreen( mgr, 5
 
     m_StructureBrowserIndex = 0;
     m_ConnectionBrowserIndex = 0;
+    m_ManualPtIndex = -1;
 
     m_StructureChoiceIndex = 0;
 
@@ -608,6 +680,19 @@ void StructAssemblyScreen::UpdateStructTab()
     }
 }
 
+template < class T >
+static void ActivateIf( T &device, bool on )
+{
+    if ( on )
+    {
+        device.Activate();
+    }
+    else
+    {
+        device.Deactivate();
+    }
+}
+
 void StructAssemblyScreen::UpdateConnectionTab()
 {
     int scroll_pos = m_ConnectionSelectBrowser->vposition();
@@ -709,6 +794,84 @@ void StructAssemblyScreen::UpdateConnectionTab()
         if ( curr_conn )
         {
             curr_conn->SetDrawObjHighlight( true );
+
+            m_ConnTypeChoice.Update( curr_conn->m_ConnType.GetID() );
+            m_SpiderModeChoice.Update( curr_conn->m_SpiderMode.GetID() );
+            m_SpiderRingsSlider.Update( curr_conn->m_SpiderRings.GetID() );
+            m_SpiderRadiusSlider.Update( curr_conn->m_SpiderRadius.GetID() );
+            m_BushOrientChoice.Update( curr_conn->m_BushOrientMode.GetID() );
+            m_BushOrientXInput.Update( curr_conn->m_BushOrientX.GetID() );
+            m_BushOrientYInput.Update( curr_conn->m_BushOrientY.GetID() );
+            m_BushOrientZInput.Update( curr_conn->m_BushOrientZ.GetID() );
+            m_ManualElemChoice.Update( curr_conn->m_ManualElem.GetID() );
+
+            // Only bush properties can go on a connection.
+            m_BushPropChoice.ClearItems();
+            m_BushPropIDs.clear();
+            vector < FeaProperty* > props = StructureMgr.GetFeaPropertyVec();
+            int ibush = -1;
+            for ( size_t i = 0; i < props.size(); i++ )
+            {
+                if ( props[i] && props[i]->m_FeaPropertyType() == vsp::FEA_BUSH )
+                {
+                    if ( props[i]->GetID() == curr_conn->m_BushPropertyID )
+                    {
+                        ibush = (int)m_BushPropIDs.size();
+                    }
+                    m_BushPropChoice.AddItem( props[i]->GetName(), (int)m_BushPropIDs.size() );
+                    m_BushPropIDs.push_back( props[i]->GetID() );
+                }
+            }
+            m_BushPropChoice.UpdateItems();
+            if ( ibush >= 0 )
+            {
+                m_BushPropChoice.SetVal( ibush );
+            }
+
+            m_ManualPtBrowser->clear();
+            m_ManualPtBrowser->column_char( ':' );
+            m_ManualPtBrowser->add( "@b@.STRUCT:@b@.MORE CONNECTED POINTS:@b@.INDEX:" );
+            for ( size_t i = 0; i < curr_conn->m_ManualPts.size(); i++ )
+            {
+                const FeaConnPoint &p = curr_conn->m_ManualPts[i];
+                FeaStructure* st = StructureMgr.GetFeaStruct( p.m_StructID );
+                FeaPart* pt = StructureMgr.GetFeaPart( p.m_FixPtID );
+                string line = ( st ? st->GetName() : string( "?" ) ) + ":" + ( pt ? pt->GetName() : string( "?" ) ) + ":" + to_string( p.m_SurfIndex );
+                m_ManualPtBrowser->add( line.c_str() );
+            }
+            if ( m_ManualPtIndex >= (int)curr_conn->m_ManualPts.size() )
+            {
+                m_ManualPtIndex = (int)curr_conn->m_ManualPts.size() - 1;
+            }
+            if ( m_ManualPtIndex >= 0 )
+            {
+                m_ManualPtBrowser->select( m_ManualPtIndex + 2 );
+            }
+
+            // Grey out what the connection type doesn't use.
+            bool manual = curr_conn->m_ConnType() == vsp::FEA_CONN_MANUAL;
+            bool spider = curr_conn->UsesSpider();
+            bool bush = curr_conn->UsesBush();
+            ActivateIf( m_SpiderModeChoice, spider );
+            ActivateIf( m_SpiderRingsSlider, spider && curr_conn->m_SpiderMode() == vsp::FEA_SPIDER_RINGS );
+            ActivateIf( m_SpiderRadiusSlider, spider && curr_conn->m_SpiderMode() == vsp::FEA_SPIDER_RADIUS );
+            ActivateIf( m_BushPropChoice, bush );
+            ActivateIf( m_BushOrientChoice, bush );
+            bool vec = bush && curr_conn->m_BushOrientMode() == vsp::FEA_BUSH_ORIENT_VECTOR;
+            ActivateIf( m_BushOrientXInput, vec );
+            ActivateIf( m_BushOrientYInput, vec );
+            ActivateIf( m_BushOrientZInput, vec );
+            ActivateIf( m_ManualElemChoice, manual );
+            ActivateIf( m_AddManualPtButton, manual );
+            ActivateIf( m_DelManualPtButton, manual );
+            if ( manual )
+            {
+                m_ManualPtBrowser->activate();
+            }
+            else
+            {
+                m_ManualPtBrowser->deactivate();
+            }
 
             m_FeaConnModeChoice.Update( curr_conn->m_ConMode.GetID() );
 
@@ -884,6 +1047,11 @@ void StructAssemblyScreen::CallBack( Fl_Widget* w )
     else if ( w == m_ConnectionSelectBrowser )
     {
         m_ConnectionBrowserIndex = m_ConnectionSelectBrowser->value() - 2;
+        m_ManualPtIndex = -1;
+    }
+    else if ( w == m_ManualPtBrowser )
+    {
+        m_ManualPtIndex = m_ManualPtBrowser->value() - 2;
     }
     else if ( w == m_DrawPartSelectBrowser )
     {
@@ -1131,6 +1299,54 @@ void StructAssemblyScreen::GuiDeviceCallBack( GuiDevice* device )
         {
             curr_assy->DelConnection( m_ConnectionBrowserIndex );
         }
+    }
+    else if ( device == &m_ConnTypeChoice || device == &m_BushPropChoice || device == &m_AddManualPtButton || device == &m_DelManualPtButton )
+    {
+        FeaConnection* curr_conn = nullptr;
+        if ( curr_assy && m_ConnectionBrowserIndex >= 0 && m_ConnectionBrowserIndex < (int)curr_assy->m_ConnectionVec.size() )
+        {
+            curr_conn = curr_assy->m_ConnectionVec[ m_ConnectionBrowserIndex ];
+        }
+
+        if ( curr_conn && device == &m_ConnTypeChoice )
+        {
+            // An RBE3 reference takes all six DOF from its independents' translations, so the old default of
+            // tying all six on the Connected Point side becomes pin.
+            int type = curr_conn->m_ConnType();
+            if ( ( type == vsp::FEA_CONN_RBE3 || type == vsp::FEA_CONN_RBE3_CBUSH_RBE3 || type == vsp::FEA_CONN_MANUAL ) &&
+                 curr_conn->m_ConMode() == vsp::FEA_BCM_ALL )
+            {
+                curr_conn->m_ConMode.Set( vsp::FEA_BCM_PIN );
+            }
+            curr_conn->Update();
+        }
+        else if ( curr_conn && device == &m_BushPropChoice )
+        {
+            int i = m_BushPropChoice.GetVal();
+            if ( i >= 0 && i < (int)m_BushPropIDs.size() )
+            {
+                curr_conn->m_BushPropertyID = m_BushPropIDs[i];
+            }
+        }
+        else if ( curr_conn && device == &m_AddManualPtButton )
+        {
+            if ( m_ConnectionEndIndex < (int)m_FixPtIDs.size() && m_ConnectionEndIndex < (int)m_FixPtStructIDs.size() )
+            {
+                if ( curr_conn->AddManualPt( m_FixPtIDs[ m_ConnectionEndIndex ], m_FixPtStructIDs[ m_ConnectionEndIndex ], m_ConnectionEndSurfIndex ) )
+                {
+                    m_ManualPtIndex = (int)curr_conn->m_ManualPts.size() - 1;
+                }
+                else
+                {
+                    AddOutputText( "That point is already one of the connection's points.\n" );
+                }
+            }
+        }
+        else if ( curr_conn && device == &m_DelManualPtButton )
+        {
+            curr_conn->DelManualPt( m_ManualPtIndex );
+        }
+        MarkDOChanged();
     }
     else if ( device == &m_SelectStlFile )
     {
