@@ -41,6 +41,7 @@ public:
         // FEA Mesh
         TEST_ADD( APITestSuite::TestFEAMesh )
         TEST_ADD( APITestSuite::TestFEALaminateExport )
+        TEST_ADD( APITestSuite::TestFEABushProperty )
         // XSec
         TEST_ADD( APITestSuite::TestEditXSec )
     }
@@ -67,6 +68,7 @@ private:
     // FEA Mesh
     void TestFEAMesh();
     void TestFEALaminateExport();
+    void TestFEABushProperty();
     // XSec
     void TestEditXSec();
 };

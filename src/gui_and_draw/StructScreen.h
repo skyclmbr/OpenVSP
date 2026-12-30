@@ -326,6 +326,7 @@ private:
 
     // Beam Property
     GroupLayout m_FeaPropertyBeamGroup;
+    GroupLayout m_FeaPropertyBushGroup;
     GroupLayout* m_CurBeamXSecDispGroup;
     GroupLayout m_GenXSecGroup;
     GroupLayout m_CircXSecGroup;
@@ -435,6 +436,11 @@ private:
     TriggerButton m_BoxDim3Unit_FEM;
     Output m_BoxDim4_FEMOutput;
     TriggerButton m_BoxDim4Unit_FEM;
+
+    // Bush property
+    Input m_BushKInput[6];
+    Input m_BushBInput[6];
+    Input m_BushGEInput[6];
 
     //===== BC Tab Items =====//
     ColResizeBrowser* m_FeaBCSelectBrowser;

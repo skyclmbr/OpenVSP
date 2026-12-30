@@ -25221,8 +25221,8 @@ extern std::string AddFeaMaterial();
     \ingroup FEAMesh
 */
 /*!
-    Add aa FEA Property the FEA Mesh property library. Properties are available across all Geoms and Structures. Currently only beam and
-    shell properties are available. Note FEA_SHELL_AND_BEAM is not a valid property type.
+    Add aa FEA Property the FEA Mesh property library. Properties are available across all Geoms and Structures. Shell, beam and bush
+    (FEA_BUSH, written as NASTRAN PBUSH) properties are available. Note FEA_SHELL_AND_BEAM is not a valid property type.
     \forcpponly
     \code{.cpp}
     //==== Create FeaProperty ====//

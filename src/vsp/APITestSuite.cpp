@@ -1085,6 +1085,47 @@ static vector < vector < string > > ReadNastranCards( const string &fname, const
 }
 
 // A laminate shell is written to NASTRAN with membrane, bending, shear and coupling materials of its own.
+void APITestSuite::TestFEABushProperty()
+{
+    printf( "APITestSuite::TestFEABushProperty()\n" );
+
+    vsp::VSPCheckSetup();
+    vsp::VSPRenew();
+
+    string pod_id = vsp::AddGeom( "POD" );
+    int struct_ind = vsp::AddFeaStruct( pod_id );
+    vsp::Update();
+
+    string bush_id = vsp::AddFeaProperty( vsp::FEA_BUSH );
+    TEST_ASSERT_DELTA( vsp::GetParmVal( vsp::FindParm( bush_id, "FeaPropertyType", "FeaProperty" ) ), vsp::FEA_BUSH, TEST_TOL );
+    TEST_ASSERT_DELTA( vsp::GetParmVal( vsp::FindParm( bush_id, "BushK1", "FeaProperty" ) ), 9.0e6, TEST_TOL );
+    TEST_ASSERT_DELTA( vsp::SetParmVal( vsp::FindParm( bush_id, "BushK4", "FeaProperty" ), 250.0 ), 250.0, TEST_TOL );
+    TEST_ASSERT_DELTA( vsp::SetParmVal( vsp::FindParm( bush_id, "BushB2", "FeaProperty" ), 0.5 ), 0.5, TEST_TOL );
+    TEST_ASSERT_DELTA( vsp::SetParmVal( vsp::FindParm( bush_id, "BushGE6", "FeaProperty" ), 0.02 ), 0.02, TEST_TOL );
+    TEST_ASSERT( !vsp::ErrorMgr.PopErrorAndPrint( stdout ) );
+
+    // A bush property can't be a part's shell or cap property.
+    string part_id = vsp::GetFeaPartIDVec( vsp::GetFeaStructID( pod_id, struct_ind ) )[0];
+    string shell_id = vsp::GetFeaPartPropertyID( part_id );
+    vsp::SetFeaPartPropertyID( part_id, bush_id );
+    TEST_ASSERT( vsp::ErrorMgr.PopErrorAndPrint( stdout ) );
+    TEST_ASSERT( vsp::GetFeaPartPropertyID( part_id ) == shell_id );
+
+    // Part element types that aren't property types still give a beam property, as before.
+    string beam_id = vsp::AddFeaProperty( vsp::FEA_SHELL_AND_BEAM );
+    TEST_ASSERT_DELTA( vsp::GetParmVal( vsp::FindParm( beam_id, "FeaPropertyType", "FeaProperty" ) ), vsp::FEA_BEAM, TEST_TOL );
+
+    // The bush values survive a save and load.
+    vsp::WriteVSPFile( "apitest_FEABush.vsp3" );
+    vsp::VSPRenew();
+    vsp::ReadVSPFile( "apitest_FEABush.vsp3" );
+    TEST_ASSERT_DELTA( vsp::GetParmVal( vsp::FindParm( bush_id, "FeaPropertyType", "FeaProperty" ) ), vsp::FEA_BUSH, TEST_TOL );
+    TEST_ASSERT_DELTA( vsp::GetParmVal( vsp::FindParm( bush_id, "BushK4", "FeaProperty" ) ), 250.0, TEST_TOL );
+    TEST_ASSERT_DELTA( vsp::GetParmVal( vsp::FindParm( bush_id, "BushB2", "FeaProperty" ) ), 0.5, TEST_TOL );
+    TEST_ASSERT_DELTA( vsp::GetParmVal( vsp::FindParm( bush_id, "BushGE6", "FeaProperty" ) ), 0.02, TEST_TOL );
+    TEST_ASSERT( !vsp::ErrorMgr.PopErrorAndPrint( stdout ) );
+}
+
 void APITestSuite::TestFEALaminateExport()
 {
     printf( "APITestSuite::TestFEALaminateExport()\n" );

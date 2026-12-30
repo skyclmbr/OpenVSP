@@ -720,6 +720,12 @@ void SimpleFeaProperty::CopyFrom( FeaProperty* fea_prop, const vector < string >
         m_Dim5 = fea_prop->m_Dim5_FEM.Get();
         m_Dim6 = fea_prop->m_Dim6_FEM.Get();
         m_CrossSectType = fea_prop->m_CrossSectType.Get();
+        for ( int i = 0; i < 6; i++ )
+        {
+            m_BushK[i] = fea_prop->m_BushK[i].Get();
+            m_BushB[i] = fea_prop->m_BushB[i].Get();
+            m_BushGE[i] = fea_prop->m_BushGE[i].Get();
+        }
         m_ID = fea_prop->GetID();
         m_FeaMatID = fea_prop->m_FeaMaterialID;
         m_Used = false;
@@ -739,6 +745,39 @@ void SimpleFeaProperty::WriteNASTRAN( FILE* fp, int prop_id, const SimpleFeaMate
 {
     if ( !m_Used )
     {
+        return;
+    }
+
+    if ( m_FeaPropertyType == vsp::FEA_BUSH )
+    {
+        // No material.  The B and GE lines are left out when they are all zero.
+        fprintf( fp, "$ %s\n", m_Name.c_str() );
+        fprintf( fp, "PBUSH   ,%8d,       K", prop_id );
+        for ( int i = 0; i < 6; i++ )
+        {
+            fprintf( fp, ",%s", NasReal( m_BushK[i] ).c_str() );
+        }
+        fprintf( fp, "\n" );
+
+        const char *flags[] = { "       B", "      GE" };
+        const double *vals[] = { m_BushB, m_BushGE };
+        for ( int k = 0; k < 2; k++ )
+        {
+            bool any = false;
+            for ( int i = 0; i < 6; i++ )
+            {
+                any = any || vals[k][i] != 0.0;
+            }
+            if ( any )
+            {
+                fprintf( fp, "        ,%s", flags[k] );
+                for ( int i = 0; i < 6; i++ )
+                {
+                    fprintf( fp, ",%s", NasReal( vals[k][i] ).c_str() );
+                }
+                fprintf( fp, "\n" );
+            }
+        }
         return;
     }
 

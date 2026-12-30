@@ -950,6 +950,11 @@ public:
     Parm m_Dim5_FEM;
     Parm m_Dim6_FEM;
 
+    // Bush (PBUSH) values, in the structure's FEM units: K1-K3 force/length, K4-K6 moment/radian.
+    Parm m_BushK[6];
+    Parm m_BushB[6];
+    Parm m_BushGE[6];
+
     bool m_Used;
 protected:
 

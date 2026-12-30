@@ -591,6 +591,13 @@ FeaProperty* StructureMgrSingleton::AddFeaProperty( int property_type )
     if ( feaprop )
     {
         feaprop->SetName( string( "PROPERTY_" + std::to_string( m_FeaPropertyCount ) ) );
+
+        // Types between beam and bush are part element types, not property types.  Before bush properties they
+        // were clamped to beam, so keep doing that.
+        if ( property_type > vsp::FEA_BEAM && property_type < vsp::FEA_BUSH )
+        {
+            property_type = vsp::FEA_BEAM;
+        }
         feaprop->m_FeaPropertyType.Set( property_type );
         m_FeaPropertyVec.push_back( feaprop );
         m_FeaPropertyCount++;
@@ -670,6 +677,18 @@ string StructureMgrSingleton::MakeDefaultBeamProperty()
     return default_beam->GetID();
 }
 
+string StructureMgrSingleton::MakeDefaultBushProperty()
+{
+    FeaProperty* default_bush = new FeaProperty();
+
+    default_bush->SetName( "DefaultBush" );
+    default_bush->m_FeaPropertyType.Set( vsp::FEA_BUSH );
+
+    AddFeaProperty( default_bush );
+
+    return default_bush->GetID();
+}
+
 string StructureMgrSingleton::GetSomeShellProperty()
 {
     int ifirstshell = -1;
@@ -730,6 +749,35 @@ string StructureMgrSingleton::GetSomeBeamProperty()
 
     // No beam property exists, make a default one and return it.
     return MakeDefaultBeamProperty();
+}
+
+// Bush properties are only made when something needs one, so files without connections that use them are unchanged.
+string StructureMgrSingleton::GetSomeBushProperty()
+{
+    int ifirstbush = -1;
+
+    for ( size_t i = 0; i < m_FeaPropertyVec.size(); i++ )
+    {
+        if ( m_FeaPropertyVec[i]->m_FeaPropertyType() == vsp::FEA_BUSH )
+        {
+            if ( ifirstbush == -1 )
+            {
+                ifirstbush = i;
+            }
+
+            if ( m_FeaPropertyVec[i]->GetName() == "DefaultBush" )
+            {
+                return m_FeaPropertyVec[i]->GetID();
+            }
+        }
+    }
+
+    if ( ifirstbush >= 0 )
+    {
+        return m_FeaPropertyVec[ ifirstbush ]->GetID();
+    }
+
+    return MakeDefaultBushProperty();
 }
 
 void StructureMgrSingleton::InitFeaProperties()

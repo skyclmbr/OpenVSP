@@ -78,9 +78,11 @@ public:
 
     string MakeDefaultShellProperty();
     string MakeDefaultBeamProperty();
+    string MakeDefaultBushProperty();
 
     string GetSomeShellProperty();
     string GetSomeBeamProperty();
+    string GetSomeBushProperty();
 
     void InitFeaProperties();
 

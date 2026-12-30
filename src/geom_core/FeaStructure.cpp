@@ -6617,7 +6617,7 @@ bool FeaSliceArray::PtsOnPlanarPart( const vector < vec3d > & pnts, double minle
 
 FeaProperty::FeaProperty() : ParmContainer()
 {
-    m_FeaPropertyType.Init( "FeaPropertyType", "FeaProperty", this, vsp::FEA_SHELL, vsp::FEA_SHELL, vsp::FEA_BEAM );
+    m_FeaPropertyType.Init( "FeaPropertyType", "FeaProperty", this, vsp::FEA_SHELL, vsp::FEA_SHELL, vsp::FEA_BUSH );
     m_FeaPropertyType.SetDescript( "FeaElement Property Type" );
 
     m_Thickness.Init( "Thickness", "FeaProperty", this, 0.1, 0.0, 1.0e12 );
@@ -6702,6 +6702,24 @@ FeaProperty::FeaProperty() : ParmContainer()
     m_FeaMaterialIndex.SetDescript( "Deprecated FeaMaterial Index for FeaProperty" );
 
     m_FeaMaterialID = "_Al6061T6";
+
+    for ( int i = 0; i < 6; i++ )
+    {
+        char name[16];
+        string dof = std::to_string( i + 1 );
+
+        snprintf( name, sizeof( name ), "BushK%d", i + 1 );
+        m_BushK[i].Init( name, "FeaProperty", this, 9.0e6, 0.0, 1.0e20 );
+        m_BushK[i].SetDescript( "Bush stiffness in DOF " + dof + " in FEM units (force/length for 1-3, moment/radian for 4-6)" );
+
+        snprintf( name, sizeof( name ), "BushB%d", i + 1 );
+        m_BushB[i].Init( name, "FeaProperty", this, 0.0, 0.0, 1.0e20 );
+        m_BushB[i].SetDescript( "Bush viscous damping in DOF " + dof + " in FEM units" );
+
+        snprintf( name, sizeof( name ), "BushGE%d", i + 1 );
+        m_BushGE[i].Init( name, "FeaProperty", this, 0.0, 0.0, 1.0e3 );
+        m_BushGE[i].SetDescript( "Bush structural damping coefficient in DOF " + dof );
+    }
 
     m_Used = false;
 }
@@ -7026,6 +7044,10 @@ string FeaProperty::GetTypeName( )
     if ( m_FeaPropertyType() == vsp::FEA_BEAM )
     {
         return string( "Beam" );
+    }
+    if ( m_FeaPropertyType() == vsp::FEA_BUSH )
+    {
+        return string( "Bush" );
     }
 
     return string( "NONE" );

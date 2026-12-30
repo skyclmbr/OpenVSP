@@ -4092,7 +4092,7 @@ void FeaPartEditScreen::UpdateFeaPropertyChoice()
             {
                 m_ShellPropertyChoice.AddItem( string( property_vec[i]->GetName() ), i );
             }
-            else // vsp::FEA_BEAM
+            else if ( property_vec[i]->m_FeaPropertyType() == vsp::FEA_BEAM )
             {
                 m_CapPropertyChoice.AddItem( string( property_vec[i]->GetName() ), i );
             }

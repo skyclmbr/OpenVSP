@@ -225,7 +225,13 @@ public:
     virtual void MarkPropMatUsed( int indx )
     {
         m_SimplePropertyVec[ indx ].m_Used = true;
-        m_SimpleMaterialVec[ m_SimplePropertyVec[ indx ].GetSimpFeaMatIndex() ].m_Used = true;
+
+        // A bush property has no material.
+        int imat = m_SimplePropertyVec[ indx ].GetSimpFeaMatIndex();
+        if ( m_SimplePropertyVec[ indx ].m_FeaPropertyType != vsp::FEA_BUSH && imat >= 0 && imat < (int)m_SimpleMaterialVec.size() )
+        {
+            m_SimpleMaterialVec[ imat ].m_Used = true;
+        }
     }
 
     virtual void RegisterAnalysis() override;

@@ -714,7 +714,8 @@ enum FEA_PART_ELEMENT_TYPE { FEA_DEPRECATED = -1,	/*!< Flag for deprecated eleme
                              FEA_BEAM,	/*!< Beam FEA element type */
                              FEA_SHELL_AND_BEAM,	/*!< Both Shell and Beam FEA element types */
                              FEA_NO_ELEMENTS,	/*!< FEA part with no elements */
-                             FEA_NUM_ELEMENT_TYPES	/*!< Number of FEA element type choices */
+                             FEA_NUM_ELEMENT_TYPES,	/*!< Number of FEA element type choices */
+                             FEA_BUSH = 5	/*!< Bush (PBUSH) FEA property type.  A property type only, not a part element type */
 };
 
 /*!

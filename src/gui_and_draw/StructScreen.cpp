@@ -977,8 +977,9 @@ StructScreen::StructScreen( ScreenMgr* mgr ) : TabScreen( mgr, 550, 554 + STRUCT
 
     m_PropertyEditGroup.SetChoiceButtonWidth( buttonwidth );
 
-    m_FeaPropertyType.AddItem( "Shell Property" );
-    m_FeaPropertyType.AddItem( "Beam Property" );
+    m_FeaPropertyType.AddItem( "Shell Property", vsp::FEA_SHELL );
+    m_FeaPropertyType.AddItem( "Beam Property", vsp::FEA_BEAM );
+    m_FeaPropertyType.AddItem( "Bush Property", vsp::FEA_BUSH );
 
     m_PropertyEditGroup.AddChoice( m_FeaPropertyType, "Type" );
 
@@ -1539,6 +1540,45 @@ StructScreen::StructScreen( ScreenMgr* mgr ) : TabScreen( mgr, 550, 554 + STRUCT
     m_BoxXSecGroup.AddButton( m_BoxDim4Unit_FEM, "" );
     m_BoxDim4Unit_FEM.GetFlButton()->box( FL_THIN_UP_BOX );
     m_BoxDim4Unit_FEM.GetFlButton()->labelcolor( FL_BLACK );
+
+    //=== Bush Property ===//
+    m_FeaPropertyCommonGroup.AddSubGroupLayout( m_FeaPropertyBushGroup, m_FeaPropertyCommonGroup.GetRemainX(), m_FeaPropertyCommonGroup.GetRemainY() );
+
+    m_FeaPropertyBushGroup.AddDividerBox( "Bush Properties (FEM units)" );
+    m_FeaPropertyBushGroup.AddYGap();
+
+    m_FeaPropertyBushGroup.SetSameLineFlag( true );
+    m_FeaPropertyBushGroup.SetFitWidthFlag( false );
+
+    int bushcolw = ( m_FeaPropertyBushGroup.GetW() - 2 * gapw ) / 3;
+    int bushlabw = bushcolw * 2 / 5;
+
+    m_FeaPropertyBushGroup.SetButtonWidth( bushcolw );
+    m_FeaPropertyBushGroup.AddDividerBox( "Stiffness" );
+    m_FeaPropertyBushGroup.AddX( gapw );
+    m_FeaPropertyBushGroup.AddDividerBox( "Viscous Damping" );
+    m_FeaPropertyBushGroup.AddX( gapw );
+    m_FeaPropertyBushGroup.AddDividerBox( "Structural Damping" );
+    m_FeaPropertyBushGroup.ForceNewLine();
+
+    m_FeaPropertyBushGroup.SetButtonWidth( bushlabw );
+    m_FeaPropertyBushGroup.SetInputWidth( bushcolw - bushlabw );
+
+    for ( int i = 0; i < 6; i++ )
+    {
+        string n = std::to_string( i + 1 );
+        m_FeaPropertyBushGroup.AddInput( m_BushKInput[i], ( "K" + n ).c_str(), "%9.6g", 0, 0.1 );
+        m_FeaPropertyBushGroup.AddX( gapw );
+        m_FeaPropertyBushGroup.AddInput( m_BushBInput[i], ( "B" + n ).c_str(), "%9.6g", 0, 0.1 );
+        m_FeaPropertyBushGroup.AddX( gapw );
+        m_FeaPropertyBushGroup.AddInput( m_BushGEInput[i], ( "GE" + n ).c_str(), "%9.6g", 0, 0.1 );
+        m_FeaPropertyBushGroup.ForceNewLine();
+    }
+
+    m_FeaPropertyBushGroup.SetSameLineFlag( false );
+    m_FeaPropertyBushGroup.SetFitWidthFlag( true );
+    m_FeaPropertyBushGroup.AddYGap();
+    m_FeaPropertyBushGroup.AddDividerBox( "K1-K3: force/length.  K4-K6: moment/radian." );
 
     //=== Boundary Condition Tab ===//
     m_BCTabLayout.SetGroupAndScreen( bcTabGroup, this );
@@ -2576,17 +2616,18 @@ void StructScreen::UpdateFeaPropertyBrowser()
         prop_name = property_vec[i]->GetName();
         prop_type = property_vec[i]->GetTypeName();
 
-        if ( property_vec[i]->m_FeaPropertyType() == vsp::FEA_SHELL )
-        {
-            prop_xsec = "N/A";
-        }
-        else
+        if ( property_vec[i]->m_FeaPropertyType() == vsp::FEA_BEAM )
         {
             prop_xsec = property_vec[i]->GetXSecName();
         }
+        else
+        {
+            prop_xsec = "N/A";
+        }
 
+        prop_mat = "N/A";
         FeaMaterial* fea_mat = StructureMgr.GetFeaMaterial( property_vec[i]->m_FeaMaterialID );
-        if ( fea_mat )
+        if ( fea_mat && property_vec[i]->m_FeaPropertyType() != vsp::FEA_BUSH )
         {
             prop_mat = fea_mat->GetName();
         }
@@ -2948,6 +2989,7 @@ void StructScreen::FeaPropertyDispGroup( GroupLayout* group )
 
     m_FeaPropertyShellGroup.Hide();
     m_FeaPropertyBeamGroup.Hide();
+    m_FeaPropertyBushGroup.Hide();
     m_FeaPropertyCommonGroup.Hide();
 
     m_CurFeaPropDispGroup = group;
@@ -3436,6 +3478,17 @@ bool StructScreen::Update()
 
                     BeamXSecDispGroup( &m_BoxXSecGroup );
                 }
+            }
+            else if ( fea_prop->m_FeaPropertyType() == vsp::FEA_BUSH )
+            {
+                for ( int i = 0; i < 6; i++ )
+                {
+                    m_BushKInput[i].Update( fea_prop->m_BushK[i].GetID() );
+                    m_BushBInput[i].Update( fea_prop->m_BushB[i].GetID() );
+                    m_BushGEInput[i].Update( fea_prop->m_BushGE[i].GetID() );
+                }
+
+                FeaPropertyDispGroup( &m_FeaPropertyBushGroup );
             }
 
             m_FeaShellLengthUnitChoice.Activate();

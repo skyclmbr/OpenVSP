@@ -239,6 +239,12 @@ class SimpleFeaProperty
         m_Dim6 = 0;
         m_CrossSectType = vsp::FEA_XSEC_GENERAL;
         m_SimpleFeaMatIndex = 0;
+        for ( int i = 0; i < 6; i++ )
+        {
+            m_BushK[i] = 0;
+            m_BushB[i] = 0;
+            m_BushGE[i] = 0;
+        }
     };
     // Destructor and copy/move operations are intentionally left implicit so vector<SimpleFeaProperty>
     // can move elements instead of deep-copying them.
@@ -274,6 +280,9 @@ class SimpleFeaProperty
     double m_Dim5;
     double m_Dim6;
     int m_CrossSectType;
+    double m_BushK[6];
+    double m_BushB[6];
+    double m_BushGE[6];
 
     string m_ID;
 
