@@ -1646,4 +1646,41 @@ void APITestSuite::TestFEALoadAttach()
             TEST_ASSERT( vsp::GetFeaLoadAttachIDVec( assys[0] ).size() == 1 );
         }
     }
+
+    // Generated points: one per U division of a wing, split at its control surface's edges, on both halves.
+    vsp::VSPRenew();
+    string wing_id = vsp::AddGeom( "WING" );
+    vsp::SetParmVal( wing_id, "SectTess_U", "XSec_1", 6 );        // 5 strips a side.
+    string cs = vsp::AddSubSurf( wing_id, vsp::SS_CONTROL );
+    vsp::SetParmVal( cs, "UStart", "SS_Control", 0.45 );            // Both edges inside strips: 7 a side.
+    vsp::SetParmVal( cs, "UEnd", "SS_Control", 0.65 );
+    vsp::Update();
+    string wstruct = vsp::AddFeaStructure( wing_id );
+    string spar_prop = vsp::AddFeaProperty( vsp::FEA_SHELL );
+    for ( double loc : { 0.25, 0.7 } )
+    {
+        string sp = vsp::AddFeaPartByID( wstruct, vsp::FEA_SPAR );
+        vsp::SetParmVal( vsp::FindParm( sp, "RelCenterLocation", "FeaPart" ), loc );
+        vsp::SetFeaPartPropertyID( sp, spar_prop );
+    }
+    vsp::SetParmVal( vsp::FindParm( wstruct, "LegacySpiderBlocks", "StructSettings" ), 0 );
+    vsp::SetFeaMeshVal( wing_id, 0, vsp::CFD_MAX_EDGE_LEN, 0.5 );
+    vsp::SetFeaMeshVal( wing_id, 0, vsp::CFD_MIN_EDGE_LEN, 0.2 );
+
+    string wassy = vsp::AddFeaAssembly();
+    vsp::AddFeaStructureToAssembly( wassy, wstruct );
+    string gla = vsp::AddFeaLoadAttach( wassy );
+    vsp::SetFeaLoadAttachGenGeomID( gla, wing_id );
+    vsp::SetFeaLoadAttachGenPrefix( gla, "Wing_0" );
+    vsp::SetParmVal( vsp::FindParm( gla, "GenPoints", "LoadAttach" ), 1 );
+    vsp::SetParmVal( vsp::FindParm( gla, "AutoTol", "LoadAttach" ), 1 );
+    vsp::SetFeaLoadAttachPropertyIDVec( gla, { spar_prop } );
+    vsp::SetFeaAssemblyFileName( wassy, vsp::FEA_NASTRAN_FILE_NAME, "apitest_FEALoadAttachGen.dat" );
+    vsp::ComputeFeaAssemblyMesh( wassy );
+    TEST_ASSERT( !vsp::ErrorMgr.PopErrorAndPrint( stdout ) );
+
+    rbe3 = ReadNastranCards( "apitest_FEALoadAttachGen.bdf", "RBE3" );
+    TEST_ASSERT( rbe3.size() == 14 );
+    TEST_ASSERT( CountLinesStartingWith( "apitest_FEALoadAttachGen.bdf", "$   Wing_0_S0007_YDUP = GRID" ) == 1 );
+    TEST_ASSERT( CountLinesStartingWith( "apitest_FEALoadAttachGen.bdf", "$   Wing_0_S0008" ) == 0 );
 }

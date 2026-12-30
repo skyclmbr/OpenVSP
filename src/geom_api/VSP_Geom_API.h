@@ -24945,6 +24945,202 @@ extern std::vector < std::string > GetFeaLoadAttachPropertyIDVec( const std::str
     \ingroup FEAMesh
 */
 /*!
+    Set the Geom a load attachment generates its load points on, when its GenPoints Parm is on: one point in each U division (strip) of each of the Geom's surfaces, as VSP2AVL makes its strips, with the end caps left out and, when GenSplitControl is on, the control surface edges added.  Each point sits at the strip's mean leading edge plus GenChordFrac times its mean chord along X, as 1_Tools Script 1 places its strip points, and is written as a GRID of its own named in the deck.  With AutoTol on, each point's slab is AutoTolFactor times half its strip's width, at least MinTol.
+    \forcpponly
+    \code{.cpp}
+    string wing_id = AddGeom( "WING" );
+
+    string struct_id = AddFeaStructure( wing_id );
+
+    string assembly_id = AddFeaAssembly();
+
+    AddFeaStructureToAssembly( assembly_id, struct_id );
+
+    string la_id = AddFeaLoadAttach( assembly_id );
+
+    SetFeaLoadAttachGenGeomID( la_id, wing_id );
+
+    SetParmVal( FindParm( la_id, "GenPoints", "LoadAttach" ), 1 );
+
+    if ( GetFeaLoadAttachGenGeomID( la_id ) != wing_id )
+    {
+        Print( "ERROR: SetFeaLoadAttachGenGeomID" );
+        __failure++;
+    }
+    \endcode
+    \endforcpponly
+    \beginPythonOnly
+    \code{.py}
+    wing_id = AddGeom( "WING" )
+
+    struct_id = AddFeaStructure( wing_id )
+
+    assembly_id = AddFeaAssembly()
+
+    AddFeaStructureToAssembly( assembly_id, struct_id )
+
+    la_id = AddFeaLoadAttach( assembly_id )
+
+    SetFeaLoadAttachGenGeomID( la_id, wing_id )
+
+    SetParmVal( FindParm( la_id, "GenPoints", "LoadAttach" ), 1 )
+
+    assert GetFeaLoadAttachGenGeomID( la_id ) == wing_id, "SetFeaLoadAttachGenGeomID"
+    \endcode
+    \endPythonOnly
+    \sa GetFeaLoadAttachGenGeomID, SetFeaLoadAttachGenPrefix, AddFeaLoadAttach
+    \param [in] load_attach_id string Load attachment ID
+    \param [in] geom_id string Geom ID
+*/
+
+extern void SetFeaLoadAttachGenGeomID( const std::string & load_attach_id, const std::string & geom_id );
+
+/*!
+    \ingroup FEAMesh
+*/
+/*!
+    Get the Geom a load attachment generates its load points on.
+    \forcpponly
+    \code{.cpp}
+    string wing_id = AddGeom( "WING" );
+
+    string struct_id = AddFeaStructure( wing_id );
+
+    string assembly_id = AddFeaAssembly();
+
+    AddFeaStructureToAssembly( assembly_id, struct_id );
+
+    string la_id = AddFeaLoadAttach( assembly_id );
+
+    if ( GetFeaLoadAttachGenGeomID( la_id ) != "" )
+    {
+        Print( "ERROR: GetFeaLoadAttachGenGeomID should start empty" );
+        __failure++;
+    }
+    \endcode
+    \endforcpponly
+    \beginPythonOnly
+    \code{.py}
+    wing_id = AddGeom( "WING" )
+
+    struct_id = AddFeaStructure( wing_id )
+
+    assembly_id = AddFeaAssembly()
+
+    AddFeaStructureToAssembly( assembly_id, struct_id )
+
+    la_id = AddFeaLoadAttach( assembly_id )
+
+    assert GetFeaLoadAttachGenGeomID( la_id ) == "", "GetFeaLoadAttachGenGeomID should start empty"
+    \endcode
+    \endPythonOnly
+    \sa SetFeaLoadAttachGenGeomID
+    \param [in] load_attach_id string Load attachment ID
+    \return string Geom ID
+*/
+
+extern std::string GetFeaLoadAttachGenGeomID( const std::string & load_attach_id );
+
+/*!
+    \ingroup FEAMesh
+*/
+/*!
+    Set the name prefix of a load attachment's generated load points.  They are named <prefix>_S0001 on from the first strip of the Geom's main surface, with _YDUP after the name on its symmetric copy, as 1_Tools Script 1 names them.  An empty prefix stands for the Geom's name followed by _0.
+    \forcpponly
+    \code{.cpp}
+    string wing_id = AddGeom( "WING" );
+
+    string struct_id = AddFeaStructure( wing_id );
+
+    string assembly_id = AddFeaAssembly();
+
+    AddFeaStructureToAssembly( assembly_id, struct_id );
+
+    string la_id = AddFeaLoadAttach( assembly_id );
+
+    SetFeaLoadAttachGenPrefix( la_id, "Wing_0" );
+
+    if ( GetFeaLoadAttachGenPrefix( la_id ) != "Wing_0" )
+    {
+        Print( "ERROR: SetFeaLoadAttachGenPrefix" );
+        __failure++;
+    }
+    \endcode
+    \endforcpponly
+    \beginPythonOnly
+    \code{.py}
+    wing_id = AddGeom( "WING" )
+
+    struct_id = AddFeaStructure( wing_id )
+
+    assembly_id = AddFeaAssembly()
+
+    AddFeaStructureToAssembly( assembly_id, struct_id )
+
+    la_id = AddFeaLoadAttach( assembly_id )
+
+    SetFeaLoadAttachGenPrefix( la_id, "Wing_0" )
+
+    assert GetFeaLoadAttachGenPrefix( la_id ) == "Wing_0", "SetFeaLoadAttachGenPrefix"
+    \endcode
+    \endPythonOnly
+    \sa GetFeaLoadAttachGenPrefix, SetFeaLoadAttachGenGeomID
+    \param [in] load_attach_id string Load attachment ID
+    \param [in] prefix string Name prefix
+*/
+
+extern void SetFeaLoadAttachGenPrefix( const std::string & load_attach_id, const std::string & prefix );
+
+/*!
+    \ingroup FEAMesh
+*/
+/*!
+    Get the name prefix of a load attachment's generated load points.
+    \forcpponly
+    \code{.cpp}
+    string wing_id = AddGeom( "WING" );
+
+    string struct_id = AddFeaStructure( wing_id );
+
+    string assembly_id = AddFeaAssembly();
+
+    AddFeaStructureToAssembly( assembly_id, struct_id );
+
+    string la_id = AddFeaLoadAttach( assembly_id );
+
+    if ( GetFeaLoadAttachGenPrefix( la_id ) != "" )
+    {
+        Print( "ERROR: GetFeaLoadAttachGenPrefix should start empty" );
+        __failure++;
+    }
+    \endcode
+    \endforcpponly
+    \beginPythonOnly
+    \code{.py}
+    wing_id = AddGeom( "WING" )
+
+    struct_id = AddFeaStructure( wing_id )
+
+    assembly_id = AddFeaAssembly()
+
+    AddFeaStructureToAssembly( assembly_id, struct_id )
+
+    la_id = AddFeaLoadAttach( assembly_id )
+
+    assert GetFeaLoadAttachGenPrefix( la_id ) == "", "GetFeaLoadAttachGenPrefix should start empty"
+    \endcode
+    \endPythonOnly
+    \sa SetFeaLoadAttachGenPrefix
+    \param [in] load_attach_id string Load attachment ID
+    \return string Name prefix
+*/
+
+extern std::string GetFeaLoadAttachGenPrefix( const std::string & load_attach_id );
+
+/*!
+    \ingroup FEAMesh
+*/
+/*!
     Mesh and write out an FEA Assembly.  Any Structure in the assembly that has not been meshed yet
     is meshed first.
     \forcpponly

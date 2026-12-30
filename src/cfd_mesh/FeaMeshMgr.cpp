@@ -18,6 +18,8 @@
 #include "MessageMgr.h"
 #include "VspUtil.h"
 #include "ResultsMgr.h"
+#include "SubSurface.h"
+#include "Vehicle.h"
 
 #include <map>
 #include <set>
@@ -4849,6 +4851,121 @@ namespace
         return d;
     }
 
+    // One generated load point: mid strip, a chord fraction behind the leading edge.  Model units.
+    struct GenStrip
+    {
+        vec3d m_Pnt;
+        string m_Name;
+        vec3d m_UDir;
+        vec3d m_WDir;
+        vec3d m_Span;     // Inboard leading edge to outboard leading edge.
+    };
+
+    // The strips VSP2AVL makes of a Geom: its U tessellation within the sections (end caps left out), and
+    // optionally its control surface edges too.  Each point sits as 1_Tools Script 1 puts it: the strip's
+    // mean leading edge, plus the chord fraction times its mean chord along X.  Returns a problem, or "".
+    string MakeGenStrips( FeaLoadAttach* la, vector < GenStrip > &strips )
+    {
+        strips.clear();
+        Vehicle* veh = VehicleMgr.GetVehicle();
+        Geom* geom = veh ? veh->FindGeom( la->m_GenGeomID ) : nullptr;
+        if ( !geom )
+        {
+            return "has no Geom to generate load points on.";
+        }
+
+        string prefix = la->m_GenPrefix.empty() ? geom->GetName() + "_0" : la->m_GenPrefix;
+
+        vector < SubSurface* > ssvec = geom->GetSubSurfVec();
+        for ( int isurf = 0; isurf < geom->GetNumTotalSurfs(); isurf++ )
+        {
+            const VspSurf* surf = geom->GetSurfPtr( isurf );
+            if ( !surf )
+            {
+                continue;
+            }
+            double umax = surf->GetUMax();
+            if ( umax <= 0 )
+            {
+                continue;
+            }
+
+            int imain = geom->GetMainSurfID( isurf );
+            double ulo = 0, uhi = umax;
+            if ( geom->m_CapUMinOption() != vsp::NO_END_CAP && geom->GetCapUMinSuccess( imain ) )
+            {
+                ulo = geom->m_CapUMinOption() <= vsp::POINT_END_CAP ? 1.0 : 2.0;
+            }
+            if ( geom->m_CapUMaxOption() != vsp::NO_END_CAP && geom->GetCapUMaxSuccess( imain ) )
+            {
+                uhi = umax - ( geom->m_CapUMaxOption() <= vsp::POINT_END_CAP ? 1.0 : 2.0 );
+            }
+
+            vector < double > utess, wtess;
+            geom->GetUWTessSurf( isurf, utess, wtess );
+            vector < double > ub;
+            for ( double u : utess )
+            {
+                if ( u >= ulo - 1.0e-9 && u <= uhi + 1.0e-9 )
+                {
+                    ub.push_back( u );
+                }
+            }
+            if ( la->m_GenSplitControl() )
+            {
+                for ( SubSurface* ss : ssvec )
+                {
+                    SSControlSurf* cs = dynamic_cast < SSControlSurf* > ( ss );
+                    if ( cs && cs->m_MainSurfIndx() == imain )
+                    {
+                        for ( double uc : { cs->m_UStart() * umax, cs->m_UEnd() * umax } )
+                        {
+                            if ( uc > ulo && uc < uhi )
+                            {
+                                ub.push_back( uc );
+                            }
+                        }
+                    }
+                }
+            }
+            std::sort( ub.begin(), ub.end() );
+            vector < double > uniq;
+            for ( double u : ub )
+            {
+                if ( uniq.empty() || u - uniq.back() > 1.0e-6 )
+                {
+                    uniq.push_back( u );
+                }
+            }
+
+            string suffix = isurf == 0 ? "" : ( isurf == 1 ? "_YDUP" : "_C" + std::to_string( isurf ) );
+            for ( size_t i = 0; i + 1 < uniq.size(); i++ )
+            {
+                double u0 = uniq[i] / umax, u1 = uniq[i + 1] / umax;
+                vec3d le0 = surf->CompPnt01( u0, 0.5 ), le1 = surf->CompPnt01( u1, 0.5 );
+                double c0 = dist( surf->CompPnt01( u0, 0.0 ), le0 );
+                double c1 = dist( surf->CompPnt01( u1, 0.0 ), le1 );
+
+                GenStrip st;
+                st.m_Pnt = 0.5 * ( le0 + le1 ) + vec3d( la->m_GenChordFrac() * 0.5 * ( c0 + c1 ), 0, 0 );
+                st.m_Span = le1 - le0;
+                double um = 0.5 * ( u0 + u1 );
+                st.m_UDir = surf->CompTanU01( um, 0.5 );
+                st.m_WDir = surf->CompTanW01( um, 0.5 );
+                char num[16];
+                snprintf( num, sizeof( num ), "_S%04d", (int)i + 1 );
+                st.m_Name = prefix + num + suffix;
+                strips.push_back( st );
+            }
+        }
+
+        if ( strips.empty() )
+        {
+            return "finds no strips on Geom " + geom->GetName() + ".";
+        }
+        return "";
+    }
+
     bool HasRotation( const string &dof )
     {
         return dof.find_first_of( "456" ) != string::npos;
@@ -5331,41 +5448,104 @@ void FeaMeshMgrSingleton::BuildConnectionPlan( FeaAssembly* fea_assembly, long l
                 }
             }
 
-            vector < FeaConnPoint > pts = la->GetLoadPts( fea_assembly );
-            if ( pts.empty() )
+            // The load points: fixed points, then the generated ones.
+            struct LoadPt
+            {
+                bool m_Valid = false;
+                long long int m_ID = -1;
+                vec3d m_Pnt;              // Mesh units.
+                string m_Name;
+                FeaFixPoint* m_FixPt = nullptr;
+                int m_SurfIndex = 0;
+                bool m_Gen = false;
+                vec3d m_UDir, m_WDir;     // Generated: the Geom's U and W directions at the point.
+                double m_StripWidth = 0;  // Generated: across the strip, along the slab direction, set below.
+                vec3d m_StripSpan;        // Generated: from the strip's inboard edge to its outboard one, at the LE.
+            };
+            vector < LoadPt > lpts;
+
+            double gscale = 1.0;
+            for ( const string &sid : fea_assembly->m_StructIDVec )
+            {
+                FeaMesh* mesh = GetMeshPtr( sid );
+                if ( mesh && mesh->m_LenScale > 0 )
+                {
+                    gscale = mesh->m_LenScale;
+                    break;
+                }
+            }
+
+            for ( const FeaConnPoint &pt : la->GetLoadPts( fea_assembly ) )
+            {
+                ConnEnd ref = resolve( pt.m_StructID, pt.m_FixPtID, pt.m_SurfIndex );
+                FeaPart* part = StructureMgr.GetFeaPart( pt.m_FixPtID );
+                LoadPt lp;
+                lp.m_Valid = ref.m_Valid;
+                lp.m_ID = ref.m_ID;
+                lp.m_Pnt = ref.m_Pnt;
+                lp.m_Name = ( part ? part->GetName() : pt.m_FixPtID ) + ( pt.m_SurfIndex > 0 ? "_" + std::to_string( pt.m_SurfIndex ) : "" );
+                lp.m_FixPt = dynamic_cast < FeaFixPoint* > ( part );
+                lp.m_SurfIndex = pt.m_SurfIndex;
+                lpts.push_back( lp );
+            }
+
+            if ( la->m_GenFlag() )
+            {
+                vector < GenStrip > strips;
+                string err = MakeGenStrips( la, strips );
+                if ( !err.empty() )
+                {
+                    warn( iblock, "Warning: load attachment " + la->GetName() + " " + err );
+                }
+                for ( const GenStrip &st : strips )
+                {
+                    ConnGrid g;
+                    g.m_ID = gid++;
+                    g.m_Pnt = st.m_Pnt * gscale;
+                    m_ConnPlan[ iblock ].m_Grids.push_back( g );
+                    m_ConnPlan[ iblock ].m_Notes.push_back( st.m_Name + " = GRID " + std::to_string( g.m_ID ) );
+
+                    LoadPt lp;
+                    lp.m_Valid = true;
+                    lp.m_ID = g.m_ID;
+                    lp.m_Pnt = g.m_Pnt;
+                    lp.m_Name = st.m_Name;
+                    lp.m_Gen = true;
+                    lp.m_UDir = st.m_UDir;
+                    lp.m_WDir = st.m_WDir;
+                    lp.m_StripSpan = st.m_Span * gscale;
+                    lpts.push_back( lp );
+                }
+            }
+
+            if ( lpts.empty() )
             {
                 warn( iblock, "Warning: load attachment " + la->GetName() + " has no load points." );
             }
 
-            for ( const FeaConnPoint &pt : pts )
+            for ( const LoadPt &lp : lpts )
             {
-                ConnEnd ref = resolve( pt.m_StructID, pt.m_FixPtID, pt.m_SurfIndex );
-                FeaPart* part = StructureMgr.GetFeaPart( pt.m_FixPtID );
-                string ptname = ( part ? part->GetName() : pt.m_FixPtID ) + ( pt.m_SurfIndex > 0 ? "_" + std::to_string( pt.m_SurfIndex ) : "" );
+                const string &ptname = lp.m_Name;
 
-                if ( !ref.m_Valid )
+                if ( !lp.m_Valid )
                 {
                     warn( iblock, "Warning: load attachment " + la->GetName() + " load point " + ptname + " has no gridpoint.  Skipped." );
                     continue;
                 }
-                if ( conn_deps.count( ref.m_ID ) )
+                if ( conn_deps.count( lp.m_ID ) )
                 {
-                    warn( iblock, "Error: load attachment " + la->GetName() + " load point " + ptname + " (gridpoint " + std::to_string( ref.m_ID ) +
+                    warn( iblock, "Error: load attachment " + la->GetName() + " load point " + ptname + " (gridpoint " + std::to_string( lp.m_ID ) +
                                   ") is already the dependent of a connection.  No RBE3 written for it." );
                     continue;
                 }
-                if ( !attached.insert( ref.m_ID ).second )
+                if ( !attached.insert( lp.m_ID ).second )
                 {
-                    warn( iblock, "Warning: load attachment " + la->GetName() + " load point " + ptname + " (gridpoint " + std::to_string( ref.m_ID ) +
+                    warn( iblock, "Warning: load attachment " + la->GetName() + " load point " + ptname + " (gridpoint " + std::to_string( lp.m_ID ) +
                                   ") is already attached by an earlier rule, which wins." );
                     continue;
                 }
 
-                double scale = ref.m_Mesh ? ref.m_Mesh->m_LenScale : 1.0;
-                if ( scale <= 0 )
-                {
-                    scale = 1.0;
-                }
+                double scale = gscale;
                 double tol = la->m_Tol() * scale;
 
                 bool sphere = la->m_Region() == vsp::FEA_LOAD_SPHERE;
@@ -5386,7 +5566,14 @@ void FeaMeshMgrSingleton::BuildConnectionPlan( FeaAssembly* fea_assembly, long l
                     break;
                 case vsp::FEA_LOAD_SLAB_PARENT_U:
                 case vsp::FEA_LOAD_SLAB_PARENT_W:
-                    dir = ParentSurfDir( dynamic_cast < FeaFixPoint* > ( part ), pt.m_SurfIndex, ref.m_Pnt / scale, la->m_Region() == vsp::FEA_LOAD_SLAB_PARENT_U );
+                    if ( lp.m_Gen )
+                    {
+                        dir = la->m_Region() == vsp::FEA_LOAD_SLAB_PARENT_U ? lp.m_UDir : lp.m_WDir;
+                    }
+                    else
+                    {
+                        dir = ParentSurfDir( lp.m_FixPt, lp.m_SurfIndex, lp.m_Pnt / scale, la->m_Region() == vsp::FEA_LOAD_SLAB_PARENT_U );
+                    }
                     break;
                 }
                 if ( !sphere )
@@ -5398,6 +5585,19 @@ void FeaMeshMgrSingleton::BuildConnectionPlan( FeaAssembly* fea_assembly, long l
                     }
                     dir.normalize();
                 }
+
+                // From the strip: half its width across the slab (or its span for a sphere), times the factor.
+                if ( la->m_AutoTol() && lp.m_Gen )
+                {
+                    double width = sphere ? lp.m_StripSpan.mag() : std::abs( dot( lp.m_StripSpan, dir ) );
+                    tol = std::max( 0.5 * width * la->m_AutoTolFactor(), la->m_MinTol() * scale );
+                }
+
+                vec3d refpnt = lp.m_Pnt;
+                long long int refid = lp.m_ID;
+                ConnEnd ref;
+                ref.m_ID = refid;
+                ref.m_Pnt = refpnt;
 
                 vector < std::pair < double, int > > near;
                 for ( size_t i = 0; i < pool_ids.size(); i++ )

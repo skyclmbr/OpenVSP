@@ -1213,9 +1213,21 @@ public:
     IntParm m_RefC;
     BoolParm m_SkipFixPtNodes;
 
+    // Generated load points: one per U division of a Geom (as VSP2AVL's strips), mid strip at a chord fraction.
+    BoolParm m_GenFlag;
+    BoolParm m_GenSplitControl;
+    Parm m_GenChordFrac;
+
+    // A slab half thickness from each generated point's strip width instead of Tol.
+    BoolParm m_AutoTol;
+    Parm m_AutoTolFactor;
+    Parm m_MinTol;
+
     vector < FeaConnPoint > m_Points;
     string m_NameFilter;
     vector < string > m_PropertyIDVec;
+    string m_GenGeomID;
+    string m_GenPrefix;       // Name prefix of the generated points; empty for <Geom name>_0.
 };
 
 class FeaAssembly : public ParmContainer

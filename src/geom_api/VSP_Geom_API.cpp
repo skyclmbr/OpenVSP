@@ -9015,6 +9015,61 @@ std::vector < std::string > GetFeaLoadAttachPropertyIDVec( const std::string & l
     return la->m_PropertyIDVec;
 }
 
+void SetFeaLoadAttachGenGeomID( const std::string & load_attach_id, const std::string & geom_id )
+{
+    FeaLoadAttach* la = FindFeaLoadAttach( load_attach_id, "SetFeaLoadAttachGenGeomID" );
+    if ( !la )
+    {
+        return;
+    }
+
+    Vehicle* veh = GetVehicle();
+    if ( !veh || !veh->FindGeom( geom_id ) )
+    {
+        ErrorMgr.AddError( VSP_INVALID_GEOM_ID, "SetFeaLoadAttachGenGeomID::Can't Find Geom " + geom_id );
+        return;
+    }
+
+    la->m_GenGeomID = geom_id;
+    ErrorMgr.NoError();
+}
+
+std::string GetFeaLoadAttachGenGeomID( const std::string & load_attach_id )
+{
+    FeaLoadAttach* la = FindFeaLoadAttach( load_attach_id, "GetFeaLoadAttachGenGeomID" );
+    if ( !la )
+    {
+        return std::string();
+    }
+
+    ErrorMgr.NoError();
+    return la->m_GenGeomID;
+}
+
+void SetFeaLoadAttachGenPrefix( const std::string & load_attach_id, const std::string & prefix )
+{
+    FeaLoadAttach* la = FindFeaLoadAttach( load_attach_id, "SetFeaLoadAttachGenPrefix" );
+    if ( !la )
+    {
+        return;
+    }
+
+    la->m_GenPrefix = prefix;
+    ErrorMgr.NoError();
+}
+
+std::string GetFeaLoadAttachGenPrefix( const std::string & load_attach_id )
+{
+    FeaLoadAttach* la = FindFeaLoadAttach( load_attach_id, "GetFeaLoadAttachGenPrefix" );
+    if ( !la )
+    {
+        return std::string();
+    }
+
+    ErrorMgr.NoError();
+    return la->m_GenPrefix;
+}
+
 std::string GetFeaAssemblyFileName( const std::string & assembly_id, int file_type )
 {
     FeaAssembly* assy = FindFeaAssembly( assembly_id, "GetFeaAssemblyFileName" );

@@ -5936,6 +5936,14 @@ void ScriptMgrSingleton::RegisterAPI( asIScriptEngine* se )
     assert( r >= 0 );
     r = se->RegisterGlobalFunction( "array<string>@+ GetFeaLoadAttachPropertyIDVec( const string & in load_attach_id )", asMETHOD( ScriptMgrSingleton, GetFeaLoadAttachPropertyIDVec ), asCALL_THISCALL_ASGLOBAL, &ScriptMgr );
     assert( r >= 0 );
+    r = se->RegisterGlobalFunction( "void SetFeaLoadAttachGenGeomID( const string & in load_attach_id, const string & in geom_id )", asFUNCTION( vsp::SetFeaLoadAttachGenGeomID ), asCALL_CDECL );
+    assert( r >= 0 );
+    r = se->RegisterGlobalFunction( "string GetFeaLoadAttachGenGeomID( const string & in load_attach_id )", asFUNCTION( vsp::GetFeaLoadAttachGenGeomID ), asCALL_CDECL );
+    assert( r >= 0 );
+    r = se->RegisterGlobalFunction( "void SetFeaLoadAttachGenPrefix( const string & in load_attach_id, const string & in prefix )", asFUNCTION( vsp::SetFeaLoadAttachGenPrefix ), asCALL_CDECL );
+    assert( r >= 0 );
+    r = se->RegisterGlobalFunction( "string GetFeaLoadAttachGenPrefix( const string & in load_attach_id )", asFUNCTION( vsp::GetFeaLoadAttachGenPrefix ), asCALL_CDECL );
+    assert( r >= 0 );
     r = se->RegisterGlobalFunction( "void DeleteFeaConnectionManualPoint( const string & in connection_id, int index )", asFUNCTION( vsp::DeleteFeaConnectionManualPoint ), asCALL_CDECL );
     assert( r >= 0 );
     r = se->RegisterGlobalFunction( "int NumFeaConnectionManualPoints( const string & in connection_id )", asFUNCTION( vsp::NumFeaConnectionManualPoints ), asCALL_CDECL );

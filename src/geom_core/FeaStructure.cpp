@@ -9181,6 +9181,24 @@ FeaLoadAttach::FeaLoadAttach()
 
     m_SkipFixPtNodes.Init( "SkipFixPtNodes", "LoadAttach", this, true, false, true );
     m_SkipFixPtNodes.SetDescript( "Leave out nodes at fixed points, which are likely connected already" );
+
+    m_GenFlag.Init( "GenPoints", "LoadAttach", this, false, false, true );
+    m_GenFlag.SetDescript( "Generate a load point in each U division (strip) of the Geom, as VSP2AVL makes its strips" );
+
+    m_GenSplitControl.Init( "GenSplitControl", "LoadAttach", this, true, false, true );
+    m_GenSplitControl.SetDescript( "Also split the strips at control surface edges, as AVL does" );
+
+    m_GenChordFrac.Init( "GenChordFrac", "LoadAttach", this, 0.5, 0.0, 1.0 );
+    m_GenChordFrac.SetDescript( "Chord fraction behind the leading edge at which each generated point sits" );
+
+    m_AutoTol.Init( "AutoTol", "LoadAttach", this, false, false, true );
+    m_AutoTol.SetDescript( "Set each generated point's slab from its strip width instead of Tol" );
+
+    m_AutoTolFactor.Init( "AutoTolFactor", "LoadAttach", this, 1.0, 0.0, 1.0e3 );
+    m_AutoTolFactor.SetDescript( "Slab half thickness as a fraction of half the strip width" );
+
+    m_MinTol.Init( "MinTol", "LoadAttach", this, 0.0, 0.0, 1.0e12 );
+    m_MinTol.SetDescript( "Smallest slab half thickness when it is set from the strip width, in model units" );
 }
 
 xmlNodePtr FeaLoadAttach::EncodeXml( xmlNodePtr & node )
@@ -9192,6 +9210,8 @@ xmlNodePtr FeaLoadAttach::EncodeXml( xmlNodePtr & node )
         ParmContainer::EncodeXml( la_node );
 
         XmlUtil::AddStringNode( la_node, "NameFilter", m_NameFilter );
+        XmlUtil::AddStringNode( la_node, "GenGeomID", m_GenGeomID );
+        XmlUtil::AddStringNode( la_node, "GenPrefix", m_GenPrefix );
 
         for ( size_t i = 0; i < m_Points.size(); i++ )
         {
@@ -9220,6 +9240,8 @@ xmlNodePtr FeaLoadAttach::DecodeXml( xmlNodePtr & la_node )
         ParmContainer::DecodeXml( la_node );
 
         m_NameFilter = XmlUtil::FindString( la_node, "NameFilter", string() );
+        m_GenGeomID = IDMgr.RemapRefID( XmlUtil::FindString( la_node, "GenGeomID", string() ) );
+        m_GenPrefix = XmlUtil::FindString( la_node, "GenPrefix", string() );
 
         m_Points.clear();
         int npt = XmlUtil::GetNumNames( la_node, "LoadPoint" );
