@@ -56,6 +56,7 @@ struct ConnElem
     int m_Type = RBE2;
     long long int m_EID = 0;
     long long int m_Ref = 0;              // RBE2 independent, RBE3 reference, CBUSH end A.
+    vec3d m_RefPnt;                       // Where m_Ref is.
     vector < long long int > m_Nodes;     // RBE2 dependents, RBE3 independents, CBUSH end B.
     vector < vec3d > m_Pnts;              // Where m_Nodes are.
     string m_DOF;                         // RBE2 CM or RBE3 Ci, as NASTRAN writes it.
@@ -275,7 +276,6 @@ public:
 
     virtual void WriteAssemblyCalculix( const string &assembly_id, const FeaCount &feacount );
     virtual void WriteAssemblyCalculix( FILE* fp, const string &assembly_id, const FeaCount &feacount );
-    virtual void WriteConnectionCalculix( FILE* fp, FeaConnection* conn );
     virtual void WriteCalculixMaterials( FILE* fp );
 
     virtual void WriteAssemblyNASTRAN( const string &assembly_id, const FeaCount &feacount, long long int connoffset );
@@ -292,11 +292,11 @@ public:
     virtual double ComputeWriteAssemblyMass( const string &assembly_id );
     virtual double ComputeWriteAssemblyMass( FILE* fp, const string &assembly_id );
 
-    virtual void DetermineConnectionNodes( FeaConnection* conn, int &startnod, int &endnod );
 
     // Work out every connection's grids and elements, numbered from connoffset + 1, into m_ConnPlan.
     virtual void BuildConnectionPlan( FeaAssembly* fea_assembly, long long int connoffset );
     virtual void WriteConnectionPlanNASTRAN( FILE* bdf_fp );
+    virtual void WriteConnectionPlanCalculix( FILE* fp, FeaAssembly* fea_assembly );
 
     virtual void ModifyConnDO( FeaConnection* conn, vector < DrawObj* > connDO );
 
@@ -309,6 +309,8 @@ protected:
     bool m_LaminateOmitMID4 = false;
 
     vector < ConnBlock > m_ConnPlan;
+    long long int m_ConnNextNode = 0;     // First node and element IDs past the plan, for CalculiX's extra ones.
+    long long int m_ConnNextElem = 0;
 
     bool m_FeaMeshInProgress;
     bool m_CADOnlyFlag; // Indicates that only meshing should be performed, but the surfaces are still exported

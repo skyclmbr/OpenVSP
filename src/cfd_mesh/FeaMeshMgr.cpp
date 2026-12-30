@@ -4014,14 +4014,7 @@ void FeaMeshMgrSingleton::WriteAssemblyCalculix( FILE* fp, const string &assembl
             }
         }
 
-        for ( int i = 0; i < fea_assembly->m_ConnectionVec.size(); i++ )
-        {
-            FeaConnection* conn = fea_assembly->m_ConnectionVec[i];
-            if ( conn )
-            {
-                WriteConnectionCalculix( fp, conn );
-            }
-        }
+        WriteConnectionPlanCalculix( fp, fea_assembly );
 
         for ( int i = 0; i < idvec.size(); i++ )
         {
@@ -4217,80 +4210,6 @@ double FeaMeshMgrSingleton::ComputeWriteAssemblyMass( FILE* fp, const string &as
     }
 
     return assy_mass;
-}
-
-void FeaMeshMgrSingleton::DetermineConnectionNodes( FeaConnection* conn, int &startnod, int &endnod )
-{
-    startnod = - 1;
-    endnod = -1;
-
-    if ( conn )
-    {
-
-        FeaMesh *startmesh = GetMeshPtr( conn->m_StartStructID );
-        if ( startmesh )
-        {
-            FixPoint *fxpt = startmesh->GetFixPointByID( conn->m_StartFixPtID );
-            unsigned long long int noffset = startmesh->m_StructSettings.m_NodeOffset;
-
-            if ( fxpt )
-            {
-                int npt = fxpt->m_NodeIndex.size();
-                int indx = conn->m_StartFixPtSurfIndex();
-
-                if ( indx >=0 && indx < npt )
-                {
-                    startnod = fxpt->m_NodeIndex[ indx ] + noffset;
-                }
-            }
-        }
-
-        FeaMesh *endmesh = GetMeshPtr( conn->m_EndStructID );
-        if ( endmesh )
-        {
-            FixPoint *fxpt = endmesh->GetFixPointByID( conn->m_EndFixPtID );
-            unsigned long long int noffset = endmesh->m_StructSettings.m_NodeOffset;
-
-            if ( fxpt )
-            {
-                int npt = fxpt->m_NodeIndex.size();
-                int indx = conn->m_EndFixPtSurfIndex();
-
-                if ( indx >=0 && indx < npt )
-                {
-                    endnod = fxpt->m_NodeIndex[ indx ] + noffset;
-                }
-            }
-        }
-    }
-}
-
-// Connection assumed between 0th entry of fxpt.  Needs specification in situations of part arrays and symmetry.
-void FeaMeshMgrSingleton::WriteConnectionCalculix( FILE* fp, FeaConnection* conn )
-{
-    if ( fp && conn )
-    {
-        int startnod, endnod;
-        DetermineConnectionNodes( conn, startnod, endnod );
-
-        if ( startnod >= 0 && endnod >= 0 )
-        {
-            fprintf( fp, "** CONNECTION %s\n", conn->MakeName().c_str() );
-
-            BitMask dof = conn->GetAsBitMask();
-
-            for ( int i = 1; i <= 6; i++ )
-            {
-                if ( dof.CheckBit( i - 1) )
-                {
-                    fprintf( fp, "*EQUATION\n" );
-                    fprintf( fp, "2\n" );                // Two terms in equation.
-                    fprintf( fp, "%d,%d,%f,%d,%d,%f\n", endnod, i, 1.0, startnod, i, -1.0 ); // LHS of equation = 0
-                }
-            }
-            fprintf( fp, "\n" );
-        }
-    }
 }
 
 void FeaMeshMgrSingleton::WriteCalculixMaterials( FILE* fp )
@@ -4779,7 +4698,7 @@ void FeaMeshMgrSingleton::BuildConnectionPlan( FeaAssembly* fea_assembly, long l
     // Where each reference's RBE3 is: block, element.
     std::map < long long int, std::pair < int, int > > rbe3_of_ref;
 
-    auto add_rbe3 = [&]( int iblock, long long int ref, const string &dof, const vector < long long int > &ids, const vector < vec3d > &pnts )
+    auto add_rbe3 = [&]( int iblock, long long int ref, const vec3d &refpnt, const string &dof, const vector < long long int > &ids, const vector < vec3d > &pnts )
     {
         auto it = rbe3_of_ref.find( ref );
         if ( it != rbe3_of_ref.end() )
@@ -4806,6 +4725,7 @@ void FeaMeshMgrSingleton::BuildConnectionPlan( FeaAssembly* fea_assembly, long l
         e.m_Type = ConnElem::RBE3;
         e.m_EID = eid++;
         e.m_Ref = ref;
+        e.m_RefPnt = refpnt;
         e.m_Nodes = ids;
         e.m_Pnts = pnts;
         e.m_DOF = dof;
@@ -4819,6 +4739,7 @@ void FeaMeshMgrSingleton::BuildConnectionPlan( FeaAssembly* fea_assembly, long l
         e.m_Type = ConnElem::CBUSH;
         e.m_EID = eid++;
         e.m_Ref = a;
+        e.m_RefPnt = pa;
         e.m_Nodes.push_back( b );
         e.m_Pnts.push_back( pb );
         e.m_PropIndex = iprop;
@@ -4920,6 +4841,7 @@ void FeaMeshMgrSingleton::BuildConnectionPlan( FeaAssembly* fea_assembly, long l
             e.m_Type = ConnElem::RBE2;
             e.m_EID = eid++;
             e.m_Ref = ref.m_ID;
+            e.m_RefPnt = ref.m_Pnt;
             e.m_Nodes.push_back( end.m_ID );
             e.m_Pnts.push_back( end.m_Pnt );
             e.m_DOF = dof;
@@ -4939,7 +4861,7 @@ void FeaMeshMgrSingleton::BuildConnectionPlan( FeaAssembly* fea_assembly, long l
             ids.insert( ids.end(), sids.begin(), sids.end() );
             pnts.insert( pnts.end(), spnts.begin(), spnts.end() );
 
-            add_rbe3( iblock, ref.m_ID, dof, ids, pnts );
+            add_rbe3( iblock, ref.m_ID, ref.m_Pnt, dof, ids, pnts );
         }
         else if ( type == vsp::FEA_CONN_RBE3_CBUSH_RBE3 )
         {
@@ -4966,7 +4888,7 @@ void FeaMeshMgrSingleton::BuildConnectionPlan( FeaAssembly* fea_assembly, long l
                     FindSpider( conn, *sides[k], adj_of( sides[k]->m_Mesh ), sids, spnts );
                     ids.insert( ids.end(), sids.begin(), sids.end() );
                     pnts.insert( pnts.end(), spnts.begin(), spnts.end() );
-                    add_rbe3( iblock, refs[k], dof, ids, pnts );
+                    add_rbe3( iblock, refs[k], mid, dof, ids, pnts );
                 }
 
                 add_cbush( iblock, conn, iprop, ga.m_ID, mid, gb.m_ID, mid );
@@ -4987,7 +4909,7 @@ void FeaMeshMgrSingleton::BuildConnectionPlan( FeaAssembly* fea_assembly, long l
                 pnts.insert( pnts.end(), spnts.begin(), spnts.end() );
 
                 m_ConnPlan[ iblock ].m_Notes.push_back( "off-body end " + std::to_string( free_end.m_ID ) + ": one RBE3, no CBUSH" );
-                add_rbe3( iblock, free_end.m_ID, dof, ids, pnts );
+                add_rbe3( iblock, free_end.m_ID, free_end.m_Pnt, dof, ids, pnts );
             }
             else
             {
@@ -5010,13 +4932,14 @@ void FeaMeshMgrSingleton::BuildConnectionPlan( FeaAssembly* fea_assembly, long l
 
             if ( conn->m_ManualElem() == vsp::FEA_MANUAL_RBE3 )
             {
-                add_rbe3( iblock, ref.m_ID, dof, ids, pnts );
+                add_rbe3( iblock, ref.m_ID, ref.m_Pnt, dof, ids, pnts );
             }
             else
             {
                 ConnElem e;
                 e.m_Type = ConnElem::RBE2;
                 e.m_Ref = ref.m_ID;
+                e.m_RefPnt = ref.m_Pnt;
                 e.m_Nodes = ids;
                 e.m_Pnts = pnts;
                 e.m_DOF = dof;
@@ -5132,6 +5055,9 @@ void FeaMeshMgrSingleton::BuildConnectionPlan( FeaAssembly* fea_assembly, long l
             }
         }
     }
+
+    m_ConnNextNode = gid;
+    m_ConnNextElem = eid;
 }
 
 void FeaMeshMgrSingleton::WriteConnectionPlanNASTRAN( FILE* bdf_fp )
@@ -5212,6 +5138,503 @@ void FeaMeshMgrSingleton::WriteConnectionPlanNASTRAN( FILE* bdf_fp )
 
         out += "\n";
         fputs( out.c_str(), bdf_fp );
+    }
+}
+
+namespace
+{
+    // One term of a CalculiX *EQUATION.
+    struct CcxTerm
+    {
+        long long int m_Node;
+        int m_DOF;
+        double m_Coef;
+    };
+
+    string CcxReal( double v )
+    {
+        // CalculiX misreads some short exponent forms, such as 1e-6, in *SPRING data.  Always write the long one.
+        char str[64];
+        snprintf( str, sizeof( str ), "%.9E", v );
+        return string( str );
+    }
+
+    // An equation, four terms to a line.  The first term is the dependent one.
+    void AppendCcxEquation( string &out, const vector < CcxTerm > &terms )
+    {
+        out += "*EQUATION\n" + std::to_string( terms.size() ) + "\n";
+        for ( size_t i = 0; i < terms.size(); i++ )
+        {
+            out += std::to_string( terms[i].m_Node ) + "," + std::to_string( terms[i].m_DOF ) + "," + CcxReal( terms[i].m_Coef );
+            out += ( i % 4 == 3 || i + 1 == terms.size() ) ? "\n" : ",";
+        }
+    }
+
+    // How a point's translations follow a reference's motion ( ux, uy, uz, rx, ry, rz ): u = u_ref + rot x r.
+    void RigidRow( int comp, const vec3d &r, double row[6] )
+    {
+        for ( int k = 0; k < 6; k++ )
+        {
+            row[k] = 0;
+        }
+        row[ comp ] = 1;
+        if ( comp == 0 )
+        {
+            row[4] = r.z();
+            row[5] = -r.y();
+        }
+        else if ( comp == 1 )
+        {
+            row[3] = -r.z();
+            row[5] = r.x();
+        }
+        else
+        {
+            row[3] = r.y();
+            row[4] = -r.x();
+        }
+    }
+
+    // Invert a symmetric 6x6 matrix in place.  False when it is singular.
+    bool Invert6( double a[6][6] )
+    {
+        double inv[6][6];
+        double scale = 0;
+        for ( int i = 0; i < 6; i++ )
+        {
+            for ( int j = 0; j < 6; j++ )
+            {
+                inv[i][j] = ( i == j ) ? 1.0 : 0.0;
+            }
+            scale = std::max( scale, std::abs( a[i][i] ) );
+        }
+        if ( scale <= 0 )
+        {
+            return false;
+        }
+
+        for ( int c = 0; c < 6; c++ )
+        {
+            int p = c;
+            for ( int r = c + 1; r < 6; r++ )
+            {
+                if ( std::abs( a[r][c] ) > std::abs( a[p][c] ) )
+                {
+                    p = r;
+                }
+            }
+            if ( std::abs( a[p][c] ) < 1.0e-10 * scale )
+            {
+                return false;
+            }
+            for ( int k = 0; k < 6; k++ )
+            {
+                std::swap( a[c][k], a[p][k] );
+                std::swap( inv[c][k], inv[p][k] );
+            }
+            double d = a[c][c];
+            for ( int k = 0; k < 6; k++ )
+            {
+                a[c][k] /= d;
+                inv[c][k] /= d;
+            }
+            for ( int r = 0; r < 6; r++ )
+            {
+                if ( r != c && a[r][c] != 0 )
+                {
+                    double f = a[r][c];
+                    for ( int k = 0; k < 6; k++ )
+                    {
+                        a[r][k] -= f * a[c][k];
+                        inv[r][k] -= f * inv[c][k];
+                    }
+                }
+            }
+        }
+
+        for ( int i = 0; i < 6; i++ )
+        {
+            for ( int j = 0; j < 6; j++ )
+            {
+                a[i][j] = inv[i][j];
+            }
+        }
+        return true;
+    }
+
+    vector < int > DOFDigits( const string &dof, int lo, int hi )
+    {
+        vector < int > d;
+        for ( char c : dof )
+        {
+            if ( c - '0' >= lo && c - '0' <= hi )
+            {
+                d.push_back( c - '0' );
+            }
+        }
+        return d;
+    }
+}
+
+// CalculiX has no RBE3 or CBUSH, and its equations can't reach a shell or beam node's rotations.  Each element is
+// written as equations and springs on translations.  A node that belongs to no shell or beam element and needs
+// rotations gets a rotation node: a node whose three displacements are its rotations about X, Y and Z.
+void FeaMeshMgrSingleton::WriteConnectionPlanCalculix( FILE* fp, FeaAssembly* fea_assembly )
+{
+    if ( !fp || !fea_assembly )
+    {
+        return;
+    }
+
+    // Nodes that belong to a shell or beam, and the constraints on every node.
+    std::set < long long int > part_nodes;
+    std::map < long long int, BitMask > node_bcs;
+    for ( const string &id : fea_assembly->m_StructIDVec )
+    {
+        FeaMesh* mesh = GetMeshPtr( id );
+        if ( !mesh )
+        {
+            continue;
+        }
+        unsigned long long int noffset = mesh->m_StructSettings.m_NodeOffset;
+        for ( FeaElement* elem : mesh->m_FeaElementVec )
+        {
+            if ( !elem || elem->GetElementType() == FeaElement::FEA_POINT_MASS )
+            {
+                continue;
+            }
+            for ( FeaNode* n : elem->m_Corners )
+            {
+                if ( n )
+                {
+                    part_nodes.insert( n->m_Index + noffset );
+                }
+            }
+            for ( FeaNode* n : elem->m_Mids )
+            {
+                if ( n )
+                {
+                    part_nodes.insert( n->m_Index + noffset );
+                }
+            }
+        }
+        for ( size_t j = 0; j < mesh->m_FeaNodeVec.size(); j++ )
+        {
+            if ( j < mesh->m_FeaNodeVecUsed.size() && mesh->m_FeaNodeVecUsed[j] && mesh->m_FeaNodeVec[j]->m_BCs.AsNum() != 0 )
+            {
+                node_bcs[ mesh->m_FeaNodeVec[j]->m_Index + noffset ] = mesh->m_FeaNodeVec[j]->m_BCs;
+            }
+        }
+    }
+
+    long long int next_node = m_ConnNextNode;
+    long long int next_elem = m_ConnNextElem;
+
+    // Rotation nodes, made the first time a free node needs one.  Written with the block that makes them.
+    std::map < long long int, long long int > rot_node;
+    std::map < long long int, vec3d > rot_pnt;
+    string new_nodes, new_bcs;
+    auto rotation_of = [&]( long long int n, const vec3d &p ) -> long long int
+    {
+        if ( part_nodes.count( n ) )
+        {
+            return -1;
+        }
+        auto it = rot_node.find( n );
+        if ( it != rot_node.end() )
+        {
+            return it->second;
+        }
+        long long int r = next_node++;
+        rot_node[ n ] = r;
+        char str[256];
+        snprintf( str, sizeof( str ), "%lld,%f,%f,%f\n", r, p.x(), p.y(), p.z() );
+        new_nodes += "** " + std::to_string( r ) + ": rotations of node " + std::to_string( n ) + "\n";
+        new_nodes += str;
+
+        // A constrained rotation stays constrained.
+        auto bc = node_bcs.find( n );
+        if ( bc != node_bcs.end() )
+        {
+            for ( int k = 3; k < 6; k++ )
+            {
+                if ( bc->second.CheckBit( k ) )
+                {
+                    new_bcs += std::to_string( r ) + "," + std::to_string( k - 2 ) + "," + std::to_string( k - 2 ) + "\n";
+                }
+            }
+        }
+        return r;
+    };
+
+    for ( const ConnBlock &block : m_ConnPlan )
+    {
+        string out = "** CONNECTION " + block.m_Name + "\n";
+
+        if ( block.m_Legacy )
+        {
+            // The original connection, written as it always was.
+            for ( const ConnElem &e : block.m_Elems )
+            {
+                for ( int d : DOFDigits( e.m_DOF, 1, 6 ) )
+                {
+                    char str[256];
+                    snprintf( str, sizeof( str ), "%d,%d,%f,%d,%d,%f\n", (int)e.m_Nodes[0], d, 1.0, (int)e.m_Ref, d, -1.0 );
+                    out += "*EQUATION\n2\n";
+                    out += str;
+                }
+            }
+            out += "\n";
+            fputs( out.c_str(), fp );
+            continue;
+        }
+
+        vector < string > notes = block.m_Notes;
+        new_nodes.clear();
+        new_bcs.clear();
+        string body;
+
+        for ( const ConnGrid &g : block.m_Grids )
+        {
+            char str[256];
+            snprintf( str, sizeof( str ), "%lld,%f,%f,%f\n", g.m_ID, g.m_Pnt.x(), g.m_Pnt.y(), g.m_Pnt.z() );
+            new_nodes += str;
+        }
+
+        for ( const ConnElem &e : block.m_Elems )
+        {
+            if ( e.m_Type == ConnElem::RBE3 )
+            {
+                // Least squares, as NASTRAN's RBE3: the reference motion that best fits the independents' translations.
+                vector < int > comps = DOFDigits( e.m_DOF, 1, 3 );
+                if ( DOFDigits( e.m_DOF, 4, 6 ).size() > 0 )
+                {
+                    notes.push_back( "CalculiX: RBE3 " + std::to_string( e.m_EID ) + " uses its independents' translations only." );
+                }
+
+                double a[6][6] = {};
+                for ( size_t i = 0; i < e.m_Nodes.size(); i++ )
+                {
+                    for ( int c : comps )
+                    {
+                        double row[6];
+                        RigidRow( c - 1, e.m_Pnts[i] - e.m_RefPnt, row );
+                        for ( int j = 0; j < 6; j++ )
+                        {
+                            for ( int k = 0; k < 6; k++ )
+                            {
+                                a[j][k] += row[j] * row[k];
+                            }
+                        }
+                    }
+                }
+
+                if ( !Invert6( a ) )
+                {
+                    // Too few independents, or all in a line: the average translation, and no rotations.
+                    notes.push_back( "CalculiX: RBE3 " + std::to_string( e.m_EID ) + " can't fix its reference rotations.  Written as the average translation." );
+                    for ( int c : comps )
+                    {
+                        vector < CcxTerm > terms( 1, { e.m_Ref, c, 1.0 } );
+                        for ( long long int n : e.m_Nodes )
+                        {
+                            terms.push_back( { n, c, -1.0 / e.m_Nodes.size() } );
+                        }
+                        AppendCcxEquation( body, terms );
+                    }
+                    continue;
+                }
+
+                long long int rot = rotation_of( e.m_Ref, e.m_RefPnt );
+                if ( rot < 0 )
+                {
+                    notes.push_back( "CalculiX: RBE3 " + std::to_string( e.m_EID ) + " reference node " + std::to_string( e.m_Ref ) +
+                                     " is a shell or beam node, whose rotations CalculiX equations can't reach.  Translations only." );
+                }
+
+                for ( int k = 0; k < 6; k++ )
+                {
+                    if ( k >= 3 && rot < 0 )
+                    {
+                        break;
+                    }
+                    vector < CcxTerm > terms( 1, { k < 3 ? e.m_Ref : rot, k % 3 + 1, 1.0 } );
+                    vector < double > coefs;
+                    double cmax = 0;
+                    for ( size_t i = 0; i < e.m_Nodes.size(); i++ )
+                    {
+                        for ( int c : comps )
+                        {
+                            double row[6];
+                            RigidRow( c - 1, e.m_Pnts[i] - e.m_RefPnt, row );
+                            double g = 0;
+                            for ( int j = 0; j < 6; j++ )
+                            {
+                                g += a[k][j] * row[j];
+                            }
+                            coefs.push_back( g );
+                            cmax = std::max( cmax, std::abs( g ) );
+                        }
+                    }
+                    size_t ic = 0;
+                    for ( size_t i = 0; i < e.m_Nodes.size(); i++ )
+                    {
+                        for ( int c : comps )
+                        {
+                            double g = coefs[ ic++ ];
+                            if ( std::abs( g ) > 1.0e-9 * cmax )
+                            {
+                                terms.push_back( { e.m_Nodes[i], c, -g } );
+                            }
+                        }
+                    }
+                    if ( terms.size() > 1 )
+                    {
+                        AppendCcxEquation( body, terms );
+                    }
+                }
+            }
+            else if ( e.m_Type == ConnElem::RBE2 )
+            {
+                // Each dependent follows the independent rigidly.
+                long long int rot = rotation_of( e.m_Ref, e.m_RefPnt );
+                vector < int > trans = DOFDigits( e.m_DOF, 1, 3 );
+                if ( DOFDigits( e.m_DOF, 4, 6 ).size() > 0 )
+                {
+                    notes.push_back( "CalculiX: RBE2 " + std::to_string( e.m_EID ) + " ties its dependents' translations only." );
+                }
+                if ( rot < 0 )
+                {
+                    notes.push_back( "CalculiX: RBE2 " + std::to_string( e.m_EID ) + " independent node " + std::to_string( e.m_Ref ) +
+                                     " is a shell or beam node, whose rotations CalculiX equations can't reach.  Dependents follow its translations only." );
+                }
+                for ( size_t i = 0; i < e.m_Nodes.size(); i++ )
+                {
+                    for ( int c : trans )
+                    {
+                        double row[6];
+                        RigidRow( c - 1, e.m_Pnts[i] - e.m_RefPnt, row );
+                        vector < CcxTerm > terms( 1, { e.m_Nodes[i], c, 1.0 } );
+                        terms.push_back( { e.m_Ref, c, -1.0 } );
+                        for ( int k = 3; k < 6 && rot >= 0; k++ )
+                        {
+                            if ( row[k] != 0 )
+                            {
+                                terms.push_back( { rot, k - 2, -row[k] } );
+                            }
+                        }
+                        AppendCcxEquation( body, terms );
+                    }
+                }
+            }
+            else if ( e.m_Type == ConnElem::CBUSH && e.m_PropIndex >= 0 && e.m_PropIndex < (int)m_SimplePropertyVec.size() )
+            {
+                const SimpleFeaProperty &prop = m_SimplePropertyVec[ e.m_PropIndex ];
+                MarkPropMatUsed( e.m_PropIndex );
+
+                long long int ends[2] = { e.m_Ref, e.m_Nodes[0] };
+                vec3d pnts[2] = { e.m_RefPnt, e.m_Pnts[0] };
+                long long int rots[2];
+                bool any_rot_k = prop.m_BushK[3] != 0 || prop.m_BushK[4] != 0 || prop.m_BushK[5] != 0;
+                for ( int s = 0; s < 2; s++ )
+                {
+                    rots[s] = any_rot_k ? rotation_of( ends[s], pnts[s] ) : -1;
+                }
+                if ( any_rot_k && ( rots[0] < 0 || rots[1] < 0 ) )
+                {
+                    notes.push_back( "CalculiX: CBUSH " + std::to_string( e.m_EID ) + " joins a shell or beam node, whose rotations CalculiX can't reach.  Rotational stiffness left out." );
+                }
+                for ( int k = 0; k < 6; k++ )
+                {
+                    if ( prop.m_BushB[k] != 0 || prop.m_BushGE[k] != 0 )
+                    {
+                        notes.push_back( "CalculiX: CBUSH " + std::to_string( e.m_EID ) + " damping (B, GE) is not written." );
+                        break;
+                    }
+                }
+
+                // The DOFs each spring joins: the nodes themselves in global axes, or new nodes whose displacements
+                // are the components in the element's axes.
+                long long int tnode[2] = { ends[0], ends[1] };
+                long long int rnode[2] = { rots[0], rots[1] };
+                if ( !e.m_CID0 )
+                {
+                    vec3d x = pnts[1] - pnts[0];
+                    x.normalize();
+                    vec3d z = cross( x, e.m_Orient );
+                    z.normalize();
+                    vec3d y = cross( z, x );
+                    vec3d axes[3] = { x, y, z };
+
+                    for ( int s = 0; s < 2; s++ )
+                    {
+                        for ( int kind = 0; kind < 2; kind++ )
+                        {
+                            long long int src = kind == 0 ? ends[s] : rots[s];
+                            if ( src < 0 )
+                            {
+                                continue;
+                            }
+                            long long int loc = next_node++;
+                            char str[256];
+                            snprintf( str, sizeof( str ), "%lld,%f,%f,%f\n", loc, pnts[s].x(), pnts[s].y(), pnts[s].z() );
+                            new_nodes += "** " + std::to_string( loc ) + ": " + ( kind == 0 ? "translations" : "rotations" ) + " of node " +
+                                         std::to_string( ends[s] ) + " in CBUSH " + std::to_string( e.m_EID ) + " axes\n";
+                            new_nodes += str;
+                            for ( int l = 0; l < 3; l++ )
+                            {
+                                vector < CcxTerm > terms( 1, { loc, l + 1, 1.0 } );
+                                for ( int j = 0; j < 3; j++ )
+                                {
+                                    if ( std::abs( axes[l][j] ) > 1.0e-12 )
+                                    {
+                                        terms.push_back( { src, j + 1, -axes[l][j] } );
+                                    }
+                                }
+                                AppendCcxEquation( body, terms );
+                            }
+                            ( kind == 0 ? tnode[s] : rnode[s] ) = loc;
+                        }
+                    }
+                }
+
+                for ( int k = 0; k < 6; k++ )
+                {
+                    if ( prop.m_BushK[k] == 0 )
+                    {
+                        continue;
+                    }
+                    long long int na = k < 3 ? tnode[0] : rnode[0];
+                    long long int nb = k < 3 ? tnode[1] : rnode[1];
+                    if ( na < 0 || nb < 0 )
+                    {
+                        continue;
+                    }
+                    string elset = "ECBUSH" + std::to_string( e.m_EID ) + "_K" + std::to_string( k + 1 );
+                    body += "*ELEMENT, TYPE=SPRING2, ELSET=" + elset + "\n";
+                    body += std::to_string( next_elem++ ) + "," + std::to_string( na ) + "," + std::to_string( nb ) + "\n";
+                    body += "*SPRING, ELSET=" + elset + "\n";
+                    body += std::to_string( k % 3 + 1 ) + "," + std::to_string( k % 3 + 1 ) + "\n";
+                    body += CcxReal( prop.m_BushK[k] ) + "\n";
+                }
+            }
+        }
+
+        for ( const string &note : notes )
+        {
+            out += "**   " + note + "\n";
+        }
+        if ( !new_nodes.empty() )
+        {
+            out += "*NODE\n" + new_nodes;
+        }
+        if ( !new_bcs.empty() )
+        {
+            out += "*BOUNDARY\n" + new_bcs;
+        }
+        out += body;
+        out += "\n";
+        fputs( out.c_str(), fp );
     }
 }
 

@@ -1311,6 +1311,7 @@ void APITestSuite::TestFEAConnectionTypes()
         vsp::SetFeaMeshVal( pod_id, i, vsp::CFD_MIN_EDGE_LEN, 0.25 );
     }
     vsp::SetFeaAssemblyFileName( assy, vsp::FEA_NASTRAN_FILE_NAME, "apitest_FEAConnections.dat" );
+    vsp::SetFeaAssemblyFileName( assy, vsp::FEA_CALCULIX_FILE_NAME, "apitest_FEAConnections.inp" );
     vsp::ComputeFeaAssemblyMesh( assy );
     TEST_ASSERT( !vsp::ErrorMgr.PopErrorAndPrint( stdout ) );
 
@@ -1376,4 +1377,11 @@ void APITestSuite::TestFEAConnectionTypes()
         }
     }
     TEST_ASSERT( all_found );
+
+    // CalculiX: springs for the bush stiffnesses (six for the zero-length bush, three translations for the one
+    // between shell nodes, whose rotations CalculiX can't reach), equations for the rest.
+    const string inp = "apitest_FEAConnections.inp";
+    TEST_ASSERT_EQUALS( CountLinesStartingWith( inp, "*ELEMENT, TYPE=SPRING2" ), 9 );
+    TEST_ASSERT_EQUALS( CountLinesStartingWith( inp, "**   CalculiX: CBUSH" ), 1 );
+    TEST_ASSERT( CountLinesStartingWith( inp, "*EQUATION" ) >= 24 );
 }
