@@ -3354,8 +3354,10 @@ void FeaMeshMgrSingleton::TagFeaNodes()
     }
 
     // Mark the point groups that an exported element is built on.  A beam's mid node is not: NASTRAN
-    // writes beams as two-node CBARs, so a spider point there would be a gridpoint with no element.
-    vector < bool > elem_attached( GetMeshPtr()->m_FeaNodeVec.size(), false );
+    // writes beams as two-node CBARs, so that gridpoint would have no element.  Spider points skip
+    // such nodes, and the NASTRAN writer leaves them out.
+    vector < bool > &elem_attached = GetMeshPtr()->m_FeaNodeVecElemAttached;
+    elem_attached.assign( GetMeshPtr()->m_FeaNodeVec.size(), false );
     for ( int j = 0; j < nelem_loaded; j++ )
     {
         FeaElement* elem = GetMeshPtr()->m_FeaElementVec[j];

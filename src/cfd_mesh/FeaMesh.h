@@ -235,6 +235,12 @@ public:
 
     vector < FeaNode* > m_FeaNodeVec;
     vector < bool > m_FeaNodeVecUsed;
+    // Per point group base: true when an element other than as a beam's mid node uses it.
+    vector < bool > m_FeaNodeVecElemAttached;
+    bool NastranNode( int j ) const
+    {
+        return j < (int)m_FeaNodeVecElemAttached.size() ? m_FeaNodeVecElemAttached[ j ] : true;
+    }
 
     vector < FixPoint > m_FixPntVec; // Fix point data map.
     int m_FixPtOffset;
