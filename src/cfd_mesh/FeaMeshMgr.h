@@ -42,6 +42,37 @@ public:
 };
 
 //////////////////////////////////////////////////////////////////////
+// The elements an assembly's connections write, worked out once and written by each format.
+struct ConnGrid
+{
+    long long int m_ID = 0;
+    vec3d m_Pnt;
+};
+
+struct ConnElem
+{
+    enum { RBE2, RBE3, CBUSH };
+
+    int m_Type = RBE2;
+    long long int m_EID = 0;
+    long long int m_Ref = 0;              // RBE2 independent, RBE3 reference, CBUSH end A.
+    vector < long long int > m_Nodes;     // RBE2 dependents, RBE3 independents, CBUSH end B.
+    vector < vec3d > m_Pnts;              // Where m_Nodes are.
+    string m_DOF;                         // RBE2 CM or RBE3 Ci, as NASTRAN writes it.
+    int m_PropIndex = -1;                 // CBUSH: index into the simple property vector.
+    bool m_CID0 = true;                   // CBUSH: global axes, else oriented by m_Orient.
+    vec3d m_Orient;
+};
+
+struct ConnBlock
+{
+    string m_Name;
+    bool m_Legacy = false;                // An original RBE2 connection: its deck lines stay exactly as they were.
+    vector < string > m_Notes;
+    vector < ConnGrid > m_Grids;
+    vector < ConnElem > m_Elems;
+};
+
 class FeaMeshMgrSingleton : public CfdMeshMgrSingleton
 {
 protected:
@@ -249,7 +280,6 @@ public:
 
     virtual void WriteAssemblyNASTRAN( const string &assembly_id, const FeaCount &feacount, long long int connoffset );
     virtual void WriteAssemblyNASTRAN( FILE *dat_fp, FILE *bdf_header_fp, FILE *bdf_fp, FILE *nkey_fp, const string &assembly_id, const FeaCount &feacount, long long int connoffset );
-    virtual void WriteConnectionNASTRAN( FILE* bdf_fp, FeaConnection* conn, int &connid );
     virtual void WriteNASTRANProperties( FILE* bdf_fp );
     virtual void WriteNASTRANMaterials( FILE* bdf_fp );
 
@@ -264,6 +294,10 @@ public:
 
     virtual void DetermineConnectionNodes( FeaConnection* conn, int &startnod, int &endnod );
 
+    // Work out every connection's grids and elements, numbered from connoffset + 1, into m_ConnPlan.
+    virtual void BuildConnectionPlan( FeaAssembly* fea_assembly, long long int connoffset );
+    virtual void WriteConnectionPlanNASTRAN( FILE* bdf_fp );
+
     virtual void ModifyConnDO( FeaConnection* conn, vector < DrawObj* > connDO );
 
 protected:
@@ -273,6 +307,8 @@ protected:
     vector < SimpleFeaProperty > m_SimplePropertyVec;
     vector < SimpleFeaMaterial > m_SimpleMaterialVec;
     bool m_LaminateOmitMID4 = false;
+
+    vector < ConnBlock > m_ConnPlan;
 
     bool m_FeaMeshInProgress;
     bool m_CADOnlyFlag; // Indicates that only meshing should be performed, but the surfaces are still exported

@@ -148,6 +148,8 @@ public:
 
     bool m_BeamPerElementNormal;
 
+    bool m_LegacySpiderBlocks;
+
     unsigned long long int m_NodeOffset;
     unsigned long long int m_ElementOffset;
 

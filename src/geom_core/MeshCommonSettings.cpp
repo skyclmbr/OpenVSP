@@ -497,6 +497,9 @@ StructSettings::StructSettings() : MeshCommonSettings()
     m_BeamPerElementNormal.Init( "BeamPerElementNormal", "StructSettings", this, true, false, true );
     m_BeamPerElementNormal.SetDescript( "Flag to write per-element beam element normals instead of per-part for CalculiX." );
 
+    m_LegacySpiderBlocks.Init( "LegacySpiderBlocks", "StructSettings", this, true, false, true );
+    m_LegacySpiderBlocks.SetDescript( "Flag to write each on-body fixed point's spider points in their own block and set (for make_connections scripts), not with their part's gridpoints." );
+
     m_ExportFileNames.resize( vsp::FEA_NUM_FILE_NAMES );
 }
 

@@ -241,6 +241,8 @@ public:
 
     BoolParm m_BeamPerElementNormal;
 
+    BoolParm m_LegacySpiderBlocks;
+
 protected:
 
     // These file names do not get written to file.  They are reset each time

@@ -1180,7 +1180,7 @@ void FeaMesh::WriteNASTRANNodes( FILE* dat_fp, FILE* bdf_fp, FILE* nkey_fp, int 
         }
 
         //==== Write Spider Points ====//
-        for ( size_t i = 0; i < m_NumFeaFixPoints; i++ )
+        for ( size_t i = 0; i < m_NumFeaFixPoints && m_StructSettings.m_LegacySpiderBlocks; i++ )
         {
             FixPoint fxpt = m_FixPntVec[ i ];
 
@@ -1226,7 +1226,7 @@ void FeaMesh::WriteNASTRANNodes( FILE* dat_fp, FILE* bdf_fp, FILE* nkey_fp, int 
                 for ( size_t k = 0; k < nodes.size(); k++ )
                 {
                     int j = nodes[k];
-                    if ( m_FeaNodeVecUsed[ j ] && NastranNode( j ) && m_FeaNodeVec[ j ]->m_Index > m_FixPtOffset )
+                    if ( m_FeaNodeVecUsed[ j ] && NastranNode( j ) && PartNode( j ) )
                     {
                         if ( m_FeaNodeVec[ j ]->HasOnlyTag( i ) )
                         {
@@ -1264,7 +1264,7 @@ void FeaMesh::WriteNASTRANNodes( FILE* dat_fp, FILE* bdf_fp, FILE* nkey_fp, int 
             for ( size_t k = 0; k < nodes.size(); k++ )
             {
                 int j = nodes[k];
-                if ( m_FeaNodeVecUsed[ j ] && NastranNode( j ) && m_FeaNodeVec[ j ]->m_Index > m_FixPtOffset )
+                if ( m_FeaNodeVecUsed[ j ] && NastranNode( j ) && PartNode( j ) )
                 {
                     if ( m_FeaNodeVec[ j ]->HasOnlyTag( i + m_NumFeaParts ) )
                     {
@@ -1295,7 +1295,7 @@ void FeaMesh::WriteNASTRANNodes( FILE* dat_fp, FILE* bdf_fp, FILE* nkey_fp, int 
         bool IntersectHeader = false;
         for ( unsigned int j = 0; j < (int)m_FeaNodeVec.size(); j++ )
         {
-            if ( m_FeaNodeVecUsed[ j ] && NastranNode( j ) && m_FeaNodeVec[ j ]->m_Index > m_FixPtOffset )
+            if ( m_FeaNodeVecUsed[ j ] && NastranNode( j ) && PartNode( j ) )
             {
                 if ( m_FeaNodeVec[j]->m_Tags.size() > 1 && !m_FeaNodeVec[j]->m_FixedPointFlag )
                 {
@@ -1326,7 +1326,7 @@ void FeaMesh::WriteNASTRANNodes( FILE* dat_fp, FILE* bdf_fp, FILE* nkey_fp, int 
         {
             node_id_vec.clear();
 
-            if ( m_FeaNodeVecUsed[ i ] && NastranNode( i ) && m_FeaNodeVec[i]->m_Tags.size() == 0 && m_FeaNodeVec[ i ]->m_Index > m_FixPtOffset )
+            if ( m_FeaNodeVecUsed[ i ] && NastranNode( i ) && m_FeaNodeVec[i]->m_Tags.size() == 0 && PartNode( i ) )
             {
                 if ( !RemainingHeader )
                 {
@@ -1906,7 +1906,7 @@ void FeaMesh::WriteCalculixNodes( FILE* fp )
         }
 
         //==== Write Spider Points ====//
-        for ( size_t i = 0; i < m_NumFeaFixPoints; i++ )
+        for ( size_t i = 0; i < m_NumFeaFixPoints && m_StructSettings.m_LegacySpiderBlocks; i++ )
         {
             FixPoint fxpt = m_FixPntVec[i];
 
@@ -1944,7 +1944,7 @@ void FeaMesh::WriteCalculixNodes( FILE* fp )
                 for ( size_t k = 0; k < nodes.size(); k++ )
                 {
                     int j = nodes[k];
-                    if ( m_FeaNodeVecUsed[ j ] && m_FeaNodeVec[ j ]->m_Index > m_FixPtOffset )
+                    if ( m_FeaNodeVecUsed[ j ] && PartNode( j ) )
                     {
                         if ( m_FeaNodeVec[ j ]->HasOnlyTag( i ) )
                         {
@@ -1975,7 +1975,7 @@ void FeaMesh::WriteCalculixNodes( FILE* fp )
             for ( size_t k = 0; k < nodes.size(); k++ )
             {
                 int j = nodes[k];
-                if ( m_FeaNodeVecUsed[ j ] && m_FeaNodeVec[ j ]->m_Index > m_FixPtOffset )
+                if ( m_FeaNodeVecUsed[ j ] && PartNode( j ) )
                 {
                     if ( m_FeaNodeVec[ j ]->HasOnlyTag( i + m_NumFeaParts ) )
                     {
@@ -2000,7 +2000,7 @@ void FeaMesh::WriteCalculixNodes( FILE* fp )
         bool IntersectHeader = false;
         for ( unsigned int j = 0; j < (int)m_FeaNodeVec.size(); j++ )
         {
-            if ( m_FeaNodeVecUsed[ j ] && m_FeaNodeVec[ j ]->m_Index > m_FixPtOffset )
+            if ( m_FeaNodeVecUsed[ j ] && PartNode( j ) )
             {
                 if ( m_FeaNodeVec[j]->m_Tags.size() > 1 &&
                      !m_FeaNodeVec[j]->m_FixedPointFlag )
@@ -2030,7 +2030,7 @@ void FeaMesh::WriteCalculixNodes( FILE* fp )
         {
             if ( m_FeaNodeVecUsed[ i ] &&
                  m_FeaNodeVec[ i ]->m_Tags.size() == 0 &&
-                 m_FeaNodeVec[ i ]->m_Index > m_FixPtOffset )
+                 PartNode( i ) )
             {
                 if ( !RemainingHeader )
                 {

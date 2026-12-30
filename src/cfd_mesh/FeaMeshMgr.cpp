@@ -19,6 +19,7 @@
 #include "ResultsMgr.h"
 
 #include <map>
+#include <set>
 
 //=============================================================//
 //=============================================================//
@@ -3905,6 +3906,8 @@ void FeaMeshMgrSingleton::ExportAssemblyMesh( const string &assembly_id )
     }
     connoffset = noffset;
 
+    BuildConnectionPlan( fea_assembly, connoffset );
+
     // Each file's bar counts about the structures' nodes and elements, or their elements for STL.
     int nitem = ( int )( feacount.m_NumNodes + feacount.m_NumEls );
 
@@ -4443,15 +4446,7 @@ void FeaMeshMgrSingleton::WriteAssemblyNASTRAN( FILE *dat_fp, FILE *bdf_header_f
             }
         }
 
-        int connid = connoffset + 1;
-        for ( int i = 0; i < fea_assembly->m_ConnectionVec.size(); i++ )
-        {
-            FeaConnection* conn = fea_assembly->m_ConnectionVec[i];
-            if ( conn )
-            {
-                WriteConnectionNASTRAN( bdf_fp, conn, connid );
-            }
-        }
+        WriteConnectionPlanNASTRAN( bdf_fp );
 
         WriteNASTRANProperties( bdf_header_fp );
 
@@ -4461,23 +4456,762 @@ void FeaMeshMgrSingleton::WriteAssemblyNASTRAN( FILE *dat_fp, FILE *bdf_header_f
     }
 }
 
-void FeaMeshMgrSingleton::WriteConnectionNASTRAN( FILE* bdf_fp, FeaConnection* conn, int &connid )
+namespace
 {
-    if ( bdf_fp && conn )
+    // A connection end: a fixed point copy and its gridpoint.
+    struct ConnEnd
     {
-        int startnod, endnod;
-        DetermineConnectionNodes( conn, startnod, endnod );
+        bool m_Valid = false;
+        bool m_OnBody = false;
+        FeaMesh* m_Mesh = nullptr;
+        long long int m_Local = -1;   // Node index within the mesh, without its offset.
+        long long int m_ID = -1;      // Gridpoint ID.
+        vec3d m_Pnt;
+        string m_Name;
+    };
 
-        if ( startnod >= 0 && endnod >= 0 )
+    // Which exported elements use each node of one mesh.
+    struct MeshAdjacency
+    {
+        std::unordered_map < long long int, vector < int > > m_NodeElems;
+        vector < vector < long long int > > m_ElemNodes;
+        std::unordered_map < long long int, vec3d > m_Pnt;
+        std::set < long long int > m_FixPtNodes;
+    };
+
+    void BuildAdjacency( FeaMesh* mesh, MeshAdjacency &adj )
+    {
+        for ( size_t i = 0; i < mesh->m_FeaElementVec.size(); i++ )
         {
-            BitMask dof = conn->GetAsBitMask();
-            string bcstr = dof.AsNASTRAN();
+            FeaElement* elem = mesh->m_FeaElementVec[i];
+            if ( !elem || elem->GetElementType() == FeaElement::FEA_POINT_MASS )
+            {
+                continue;
+            }
 
-            fprintf( bdf_fp, "$ Connection %s\n", conn->MakeName().c_str() );
-            fprintf( bdf_fp, "RBE2    ,%8d,%8d,%s,%8d\n", connid, startnod, bcstr.c_str(), endnod);
-            fprintf( bdf_fp, "\n" );
-            connid++;
+            // A beam's mid node is not written to NASTRAN, so it can't join a spider.
+            vector < FeaNode* > nodes = elem->m_Corners;
+            if ( elem->GetElementType() != FeaElement::FEA_BEAM )
+            {
+                nodes.insert( nodes.end(), elem->m_Mids.begin(), elem->m_Mids.end() );
+            }
+
+            int ie = (int)adj.m_ElemNodes.size();
+            adj.m_ElemNodes.emplace_back();
+            for ( size_t j = 0; j < nodes.size(); j++ )
+            {
+                if ( !nodes[j] )
+                {
+                    continue;
+                }
+                long long int id = nodes[j]->m_Index;
+                adj.m_ElemNodes[ ie ].push_back( id );
+                adj.m_NodeElems[ id ].push_back( ie );
+                adj.m_Pnt[ id ] = nodes[j]->m_Pnt;
+            }
         }
+
+        for ( size_t i = 0; i < mesh->m_FixPntVec.size(); i++ )
+        {
+            for ( size_t k = 0; k < mesh->m_FixPntVec[i].m_NodeIndex.size(); k++ )
+            {
+                adj.m_FixPtNodes.insert( mesh->m_FixPntVec[i].m_NodeIndex[k] );
+            }
+        }
+    }
+
+    // The spider of a fixed point node: the nodes around it, in ID order.  It leaves out every fixed point node,
+    // its own included, so a spider never ties two joints together.
+    void FindSpider( FeaConnection* conn, const ConnEnd &end, MeshAdjacency &adj, vector < long long int > &ids, vector < vec3d > &pnts )
+    {
+        ids.clear();
+        pnts.clear();
+
+        if ( !end.m_OnBody || conn->m_SpiderMode() == vsp::FEA_SPIDER_NONE )
+        {
+            return;
+        }
+
+        std::set < long long int > found;
+        found.insert( end.m_Local );
+
+        if ( conn->m_SpiderMode() == vsp::FEA_SPIDER_RINGS )
+        {
+            vector < long long int > frontier( 1, end.m_Local );
+            std::set < int > used_elems;
+            for ( int r = 0; r < conn->m_SpiderRings() && !frontier.empty(); r++ )
+            {
+                vector < long long int > next;
+                for ( size_t i = 0; i < frontier.size(); i++ )
+                {
+                    auto it = adj.m_NodeElems.find( frontier[i] );
+                    if ( it == adj.m_NodeElems.end() )
+                    {
+                        continue;
+                    }
+                    for ( int ie : it->second )
+                    {
+                        if ( !used_elems.insert( ie ).second )
+                        {
+                            continue;
+                        }
+                        for ( long long int n : adj.m_ElemNodes[ ie ] )
+                        {
+                            if ( found.insert( n ).second )
+                            {
+                                next.push_back( n );
+                            }
+                        }
+                    }
+                }
+                frontier = next;
+            }
+        }
+        else // Radius
+        {
+            double r = conn->m_SpiderRadius() * end.m_Mesh->m_LenScale;
+            vector < long long int > frontier( 1, end.m_Local );
+            while ( !frontier.empty() )
+            {
+                vector < long long int > next;
+                for ( size_t i = 0; i < frontier.size(); i++ )
+                {
+                    auto it = adj.m_NodeElems.find( frontier[i] );
+                    if ( it == adj.m_NodeElems.end() )
+                    {
+                        continue;
+                    }
+                    for ( int ie : it->second )
+                    {
+                        for ( long long int n : adj.m_ElemNodes[ ie ] )
+                        {
+                            if ( found.count( n ) )
+                            {
+                                continue;
+                            }
+                            if ( dist( adj.m_Pnt[ n ], end.m_Pnt ) <= r )
+                            {
+                                found.insert( n );
+                                next.push_back( n );
+                            }
+                        }
+                    }
+                }
+                frontier = next;
+            }
+        }
+
+        unsigned long long int noffset = end.m_Mesh->m_StructSettings.m_NodeOffset;
+        for ( long long int n : found )
+        {
+            if ( adj.m_FixPtNodes.count( n ) )
+            {
+                continue;
+            }
+            ids.push_back( n + noffset );
+            pnts.push_back( adj.m_Pnt[ n ] );
+        }
+    }
+
+    // True when the points can't carry a moment through translations alone: fewer than three, or all in a line.
+    bool Collinear( const vector < vec3d > &pnts )
+    {
+        if ( pnts.size() < 3 )
+        {
+            return true;
+        }
+
+        size_t ifar = 0;
+        double dfar = 0;
+        for ( size_t i = 1; i < pnts.size(); i++ )
+        {
+            double d = dist( pnts[i], pnts[0] );
+            if ( d > dfar )
+            {
+                dfar = d;
+                ifar = i;
+            }
+        }
+        if ( dfar <= 0 )
+        {
+            return true;
+        }
+
+        vec3d axis = pnts[ ifar ] - pnts[0];
+        for ( size_t i = 1; i < pnts.size(); i++ )
+        {
+            vec3d v = pnts[i] - pnts[0];
+            if ( cross( axis, v ).mag() > 1.0e-6 * dfar * dfar )
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    bool HasRotation( const string &dof )
+    {
+        return dof.find_first_of( "456" ) != string::npos;
+    }
+
+    // The script's rule: a unit vector perpendicular to the bush, off global Z unless the bush is near vertical.
+    vec3d PerpendicularOrient( const vec3d &a, const vec3d &b )
+    {
+        vec3d axis = b - a;
+        axis.normalize();
+        vec3d ref = std::abs( axis.z() ) < 0.9 ? vec3d( 0, 0, 1 ) : vec3d( 1, 0, 0 );
+        vec3d v = cross( axis, ref );
+        if ( v.mag() < 1.0e-12 )
+        {
+            v = cross( axis, vec3d( 0, 1, 0 ) );
+        }
+        v.normalize();
+        return v;
+    }
+
+    string Pad8( long long int i )
+    {
+        char str[32];
+        snprintf( str, sizeof( str ), "%8lld", i );
+        return string( str );
+    }
+
+    string Pad8( const string &s )
+    {
+        char str[64];
+        snprintf( str, sizeof( str ), "%8s", s.c_str() );
+        return string( str );
+    }
+
+    // A free-field card, eight fields to a line after the name.
+    void AppendNasCard( string &out, const string &name, const vector < string > &fields )
+    {
+        char str[16];
+        snprintf( str, sizeof( str ), "%-8s", name.c_str() );
+        out += str;
+        for ( size_t i = 0; i < fields.size(); i++ )
+        {
+            if ( i > 0 && i % 8 == 0 )
+            {
+                out += "\n        ";
+            }
+            out += ",";
+            out += fields[i];
+        }
+        out += "\n";
+    }
+}
+
+void FeaMeshMgrSingleton::BuildConnectionPlan( FeaAssembly* fea_assembly, long long int connoffset )
+{
+    m_ConnPlan.clear();
+
+    if ( !fea_assembly )
+    {
+        return;
+    }
+
+    long long int eid = connoffset + 1;
+    long long int gid = connoffset + 1;
+
+    // Messages go to the mesh log, and into the deck next to the connection they are about, so a scripted
+    // export shows them too.
+    auto warn = [&]( int iblock, const string &msg )
+    {
+        addOutputText( msg + "\n" );
+        if ( iblock >= 0 && iblock < (int)m_ConnPlan.size() && !m_ConnPlan[ iblock ].m_Legacy )
+        {
+            m_ConnPlan[ iblock ].m_Notes.push_back( msg );
+        }
+    };
+
+    std::map < FeaMesh*, MeshAdjacency > adjacency;
+    auto adj_of = [&]( FeaMesh* mesh ) -> MeshAdjacency&
+    {
+        auto it = adjacency.find( mesh );
+        if ( it == adjacency.end() )
+        {
+            it = adjacency.emplace( mesh, MeshAdjacency() ).first;
+            BuildAdjacency( mesh, it->second );
+        }
+        return it->second;
+    };
+
+    auto resolve = [&]( const string &structid, const string &fixptid, int surfindex ) -> ConnEnd
+    {
+        ConnEnd end;
+        FeaMesh* mesh = GetMeshPtr( structid );
+        if ( !mesh )
+        {
+            return end;
+        }
+        FixPoint* fxpt = mesh->GetFixPointByID( fixptid );
+        if ( !fxpt || surfindex < 0 || surfindex >= (int)fxpt->m_NodeIndex.size() || fxpt->m_NodeIndex[ surfindex ] < 0 )
+        {
+            return end;
+        }
+        end.m_Valid = true;
+        end.m_OnBody = fxpt->m_OnBody;
+        end.m_Mesh = mesh;
+        end.m_Local = fxpt->m_NodeIndex[ surfindex ];
+        end.m_ID = end.m_Local + mesh->m_StructSettings.m_NodeOffset;
+        end.m_Pnt = fxpt->m_Pnt[ surfindex ];
+        if ( fxpt->m_FeaPartIndex >= 0 && fxpt->m_FeaPartIndex < (int)mesh->m_FeaPartNameVec.size() )
+        {
+            end.m_Name = mesh->m_FeaPartNameVec[ fxpt->m_FeaPartIndex ];
+        }
+        return end;
+    };
+
+    auto bush_prop = [&]( FeaConnection* conn ) -> int
+    {
+        for ( size_t i = 0; i < m_SimplePropertyVec.size(); i++ )
+        {
+            if ( m_SimplePropertyVec[i].m_ID == conn->m_BushPropertyID && m_SimplePropertyVec[i].m_FeaPropertyType == vsp::FEA_BUSH )
+            {
+                return (int)i;
+            }
+        }
+        return -1;
+    };
+
+    // RBE3s that share a reference node are merged, as one node can be the dependent of only one element.
+    // Where each reference's RBE3 is: block, element.
+    std::map < long long int, std::pair < int, int > > rbe3_of_ref;
+
+    auto add_rbe3 = [&]( int iblock, long long int ref, const string &dof, const vector < long long int > &ids, const vector < vec3d > &pnts )
+    {
+        auto it = rbe3_of_ref.find( ref );
+        if ( it != rbe3_of_ref.end() )
+        {
+            ConnElem &e = m_ConnPlan[ it->second.first ].m_Elems[ it->second.second ];
+            for ( size_t i = 0; i < ids.size(); i++ )
+            {
+                if ( !vector_contains_val( e.m_Nodes, ids[i] ) )
+                {
+                    e.m_Nodes.push_back( ids[i] );
+                    e.m_Pnts.push_back( pnts[i] );
+                }
+            }
+            if ( e.m_DOF != dof )
+            {
+                warn( iblock, "Warning: connection " + m_ConnPlan[ iblock ].m_Name + " shares its RBE3 reference node with connection " +
+                              m_ConnPlan[ it->second.first ].m_Name + " but not its connected DOF.  Merged with DOF " + e.m_DOF + "." );
+            }
+            m_ConnPlan[ iblock ].m_Notes.push_back( "merged into RBE3 " + std::to_string( e.m_EID ) + " (connection " + m_ConnPlan[ it->second.first ].m_Name + ")" );
+            return;
+        }
+
+        ConnElem e;
+        e.m_Type = ConnElem::RBE3;
+        e.m_EID = eid++;
+        e.m_Ref = ref;
+        e.m_Nodes = ids;
+        e.m_Pnts = pnts;
+        e.m_DOF = dof;
+        rbe3_of_ref[ ref ] = std::make_pair( iblock, (int)m_ConnPlan[ iblock ].m_Elems.size() );
+        m_ConnPlan[ iblock ].m_Elems.push_back( e );
+    };
+
+    auto add_cbush = [&]( int iblock, FeaConnection* conn, int iprop, const long long int a, const vec3d &pa, const long long int b, const vec3d &pb )
+    {
+        ConnElem e;
+        e.m_Type = ConnElem::CBUSH;
+        e.m_EID = eid++;
+        e.m_Ref = a;
+        e.m_Nodes.push_back( b );
+        e.m_Pnts.push_back( pb );
+        e.m_PropIndex = iprop;
+
+        bool coincident = dist( pa, pb ) <= 1.0e-6;
+        e.m_CID0 = coincident || conn->m_BushOrientMode() == vsp::FEA_BUSH_ORIENT_GLOBAL;
+        if ( !e.m_CID0 )
+        {
+            e.m_Orient = PerpendicularOrient( pa, pb );
+            if ( conn->m_BushOrientMode() == vsp::FEA_BUSH_ORIENT_VECTOR )
+            {
+                vec3d v( conn->m_BushOrientX(), conn->m_BushOrientY(), conn->m_BushOrientZ() );
+                vec3d axis = pb - pa;
+                if ( v.mag() > 0 && cross( v, axis ).mag() > 1.0e-6 * v.mag() * axis.mag() )
+                {
+                    e.m_Orient = v;
+                }
+                else
+                {
+                    warn( iblock, "Warning: connection " + conn->MakeName() + " has a CBUSH orientation vector along the bush.  Used a perpendicular one." );
+                }
+            }
+        }
+        m_ConnPlan[ iblock ].m_Elems.push_back( e );
+    };
+
+    // Manual RBE2s wait until every other element's dependents are known, to check them against.
+    vector < std::pair < int, ConnElem > > pending_rbe2;
+
+    for ( size_t ic = 0; ic < fea_assembly->m_ConnectionVec.size(); ic++ )
+    {
+        FeaConnection* conn = fea_assembly->m_ConnectionVec[ ic ];
+        if ( !conn )
+        {
+            continue;
+        }
+
+        ConnEnd ref = resolve( conn->m_StartStructID, conn->m_StartFixPtID, conn->m_StartFixPtSurfIndex() );
+
+        vector < ConnEnd > ends;
+        vector < string > skipped;
+        vector < FeaConnPoint > conn_pts = conn->GetConnectedPts();
+        for ( size_t i = 0; i < conn_pts.size(); i++ )
+        {
+            ConnEnd end = resolve( conn_pts[i].m_StructID, conn_pts[i].m_FixPtID, conn_pts[i].m_SurfIndex );
+            if ( end.m_Valid && ( !ref.m_Valid || end.m_ID != ref.m_ID ) )
+            {
+                ends.push_back( end );
+            }
+            else if ( conn->m_ConnType() == vsp::FEA_CONN_MANUAL && ref.m_Valid )
+            {
+                skipped.push_back( "Warning: connection " + conn->MakeName() + " skips Connected Point " + std::to_string( i + 1 ) + ", which has no gridpoint or is the Ref Point." );
+            }
+        }
+
+        // As before, a connection without both its gridpoints writes nothing.
+        if ( !ref.m_Valid || ends.empty() )
+        {
+            continue;
+        }
+
+        int iblock = (int)m_ConnPlan.size();
+        m_ConnPlan.emplace_back();
+        m_ConnPlan[ iblock ].m_Name = conn->MakeName();
+        m_ConnPlan[ iblock ].m_Legacy = conn->m_ConnType() == vsp::FEA_CONN_RBE2;
+        for ( const string &msg : skipped )
+        {
+            warn( iblock, msg );
+        }
+
+        BitMask dof_mask = conn->GetAsBitMask();
+        string dof = dof_mask.AsNASTRAN();
+
+        const ConnEnd &end = ends[0];
+        int type = conn->m_ConnType();
+
+        int iprop = -1;
+        if ( conn->UsesBush() )
+        {
+            iprop = bush_prop( conn );
+            if ( iprop < 0 )
+            {
+                warn( iblock, "Error: connection " + conn->MakeName() + " has no bush property.  Not written." );
+                continue;
+            }
+        }
+
+        if ( ( type == vsp::FEA_CONN_RBE3 || type == vsp::FEA_CONN_RBE3_CBUSH_RBE3 ||
+               ( type == vsp::FEA_CONN_MANUAL && conn->m_ManualElem() == vsp::FEA_MANUAL_RBE3 ) ) && dof.empty() )
+        {
+            warn( iblock, "Warning: connection " + conn->MakeName() + " has no connected DOF.  Its RBE3 uses 123." );
+            dof = "123";
+        }
+
+        if ( type == vsp::FEA_CONN_RBE2 )
+        {
+            // The original connection, written as it always was.
+            ConnElem e;
+            e.m_Type = ConnElem::RBE2;
+            e.m_EID = eid++;
+            e.m_Ref = ref.m_ID;
+            e.m_Nodes.push_back( end.m_ID );
+            e.m_Pnts.push_back( end.m_Pnt );
+            e.m_DOF = dof;
+            m_ConnPlan[ iblock ].m_Elems.push_back( e );
+        }
+        else if ( type == vsp::FEA_CONN_CBUSH )
+        {
+            add_cbush( iblock, conn, iprop, ref.m_ID, ref.m_Pnt, end.m_ID, end.m_Pnt );
+        }
+        else if ( type == vsp::FEA_CONN_RBE3 )
+        {
+            vector < long long int > ids( 1, end.m_ID );
+            vector < vec3d > pnts( 1, end.m_Pnt );
+            vector < long long int > sids;
+            vector < vec3d > spnts;
+            FindSpider( conn, end, adj_of( end.m_Mesh ), sids, spnts );
+            ids.insert( ids.end(), sids.begin(), sids.end() );
+            pnts.insert( pnts.end(), spnts.begin(), spnts.end() );
+
+            add_rbe3( iblock, ref.m_ID, dof, ids, pnts );
+        }
+        else if ( type == vsp::FEA_CONN_RBE3_CBUSH_RBE3 )
+        {
+            if ( ref.m_OnBody && end.m_OnBody )
+            {
+                // Both bush nodes midway, so each RBE3 spans half the gap and the CBUSH has no length.
+                vec3d mid = 0.5 * ( ref.m_Pnt + end.m_Pnt );
+                ConnGrid ga, gb;
+                ga.m_ID = gid++;
+                ga.m_Pnt = mid;
+                gb.m_ID = gid++;
+                gb.m_Pnt = mid;
+                m_ConnPlan[ iblock ].m_Grids.push_back( ga );
+                m_ConnPlan[ iblock ].m_Grids.push_back( gb );
+
+                const ConnEnd* sides[2] = { &ref, &end };
+                long long int refs[2] = { ga.m_ID, gb.m_ID };
+                for ( int k = 0; k < 2; k++ )
+                {
+                    vector < long long int > ids( 1, sides[k]->m_ID );
+                    vector < vec3d > pnts( 1, sides[k]->m_Pnt );
+                    vector < long long int > sids;
+                    vector < vec3d > spnts;
+                    FindSpider( conn, *sides[k], adj_of( sides[k]->m_Mesh ), sids, spnts );
+                    ids.insert( ids.end(), sids.begin(), sids.end() );
+                    pnts.insert( pnts.end(), spnts.begin(), spnts.end() );
+                    add_rbe3( iblock, refs[k], dof, ids, pnts );
+                }
+
+                add_cbush( iblock, conn, iprop, ga.m_ID, mid, gb.m_ID, mid );
+            }
+            else if ( ref.m_OnBody || end.m_OnBody )
+            {
+                // One end off the body: as make_connections does, that free node is the reference of one RBE3
+                // on the other end and its spider, shared with every other connection to it.  No CBUSH.
+                const ConnEnd &free_end = ref.m_OnBody ? end : ref;
+                const ConnEnd &body_end = ref.m_OnBody ? ref : end;
+
+                vector < long long int > ids( 1, body_end.m_ID );
+                vector < vec3d > pnts( 1, body_end.m_Pnt );
+                vector < long long int > sids;
+                vector < vec3d > spnts;
+                FindSpider( conn, body_end, adj_of( body_end.m_Mesh ), sids, spnts );
+                ids.insert( ids.end(), sids.begin(), sids.end() );
+                pnts.insert( pnts.end(), spnts.begin(), spnts.end() );
+
+                m_ConnPlan[ iblock ].m_Notes.push_back( "off-body end " + std::to_string( free_end.m_ID ) + ": one RBE3, no CBUSH" );
+                add_rbe3( iblock, free_end.m_ID, dof, ids, pnts );
+            }
+            else
+            {
+                warn( iblock, "Warning: connection " + conn->MakeName() + " joins two off-body points, which have no spiders.  Written as a CBUSH between them." );
+                add_cbush( iblock, conn, iprop, ref.m_ID, ref.m_Pnt, end.m_ID, end.m_Pnt );
+            }
+        }
+        else if ( type == vsp::FEA_CONN_MANUAL )
+        {
+            vector < long long int > ids;
+            vector < vec3d > pnts;
+            for ( size_t i = 0; i < ends.size(); i++ )
+            {
+                if ( !vector_contains_val( ids, ends[i].m_ID ) )
+                {
+                    ids.push_back( ends[i].m_ID );
+                    pnts.push_back( ends[i].m_Pnt );
+                }
+            }
+
+            if ( conn->m_ManualElem() == vsp::FEA_MANUAL_RBE3 )
+            {
+                add_rbe3( iblock, ref.m_ID, dof, ids, pnts );
+            }
+            else
+            {
+                ConnElem e;
+                e.m_Type = ConnElem::RBE2;
+                e.m_Ref = ref.m_ID;
+                e.m_Nodes = ids;
+                e.m_Pnts = pnts;
+                e.m_DOF = dof;
+                pending_rbe2.emplace_back( iblock, e );
+            }
+        }
+    }
+
+    // A node can be the dependent of one rigid element only, and can't also be constrained.
+    std::map < long long int, int > dependents;
+    for ( size_t ib = 0; ib < m_ConnPlan.size(); ib++ )
+    {
+        for ( const ConnElem &e : m_ConnPlan[ ib ].m_Elems )
+        {
+            if ( e.m_Type == ConnElem::RBE2 )
+            {
+                for ( long long int n : e.m_Nodes )
+                {
+                    dependents[ n ]++;
+                }
+            }
+            else if ( e.m_Type == ConnElem::RBE3 )
+            {
+                dependents[ e.m_Ref ]++;
+            }
+        }
+    }
+    std::set < long long int > constrained;
+    for ( const string &id : fea_assembly->m_StructIDVec )
+    {
+        FeaMesh* mesh = GetMeshPtr( id );
+        if ( !mesh )
+        {
+            continue;
+        }
+        unsigned long long int noffset = mesh->m_StructSettings.m_NodeOffset;
+        for ( size_t j = 0; j < mesh->m_FeaNodeVec.size(); j++ )
+        {
+            if ( j < mesh->m_FeaNodeVecUsed.size() && mesh->m_FeaNodeVecUsed[j] && mesh->m_FeaNodeVec[j]->m_BCs.AsNum() != 0 )
+            {
+                constrained.insert( mesh->m_FeaNodeVec[j]->m_Index + noffset );
+            }
+        }
+    }
+
+    for ( auto &p : pending_rbe2 )
+    {
+        ConnBlock &block = m_ConnPlan[ p.first ];
+        string bad;
+        for ( long long int n : p.second.m_Nodes )
+        {
+            if ( dependents[ n ] > 0 || constrained.count( n ) || n == p.second.m_Ref )
+            {
+                bad += ( bad.empty() ? "" : ", " ) + std::to_string( n );
+            }
+        }
+
+        if ( !bad.empty() )
+        {
+            warn( p.first, "Error: manual RBE2 connection " + block.m_Name + " not written.  Its Connected Point gridpoint(s) " + bad +
+                           " are already the dependent of another rigid element or constrained.  Use the RBE3 switch instead." );
+            continue;
+        }
+
+        p.second.m_EID = eid++;
+        block.m_Elems.push_back( p.second );
+        for ( long long int n : p.second.m_Nodes )
+        {
+            dependents[ n ]++;
+        }
+    }
+
+    // Report each node once, next to the first connection that makes it a dependent.
+    for ( size_t ib = 0; ib < m_ConnPlan.size(); ib++ )
+    {
+        for ( const ConnElem &e : m_ConnPlan[ ib ].m_Elems )
+        {
+            vector < long long int > deps;
+            if ( e.m_Type == ConnElem::RBE2 )
+            {
+                deps = e.m_Nodes;
+            }
+            else if ( e.m_Type == ConnElem::RBE3 )
+            {
+                deps.push_back( e.m_Ref );
+            }
+
+            for ( long long int n : deps )
+            {
+                if ( dependents[ n ] > 1 )
+                {
+                    warn( (int)ib, "Warning: gridpoint " + std::to_string( n ) + " is the dependent of more than one connection's rigid element." );
+                    dependents[ n ] = 1;
+                }
+                if ( constrained.count( n ) )
+                {
+                    warn( (int)ib, "Warning: gridpoint " + std::to_string( n ) + " is constrained and also a connection's dependent node." );
+                    constrained.erase( n );
+                }
+            }
+        }
+    }
+
+    // An RBE3 that carries only translations needs its independents out of line, or it can't carry moments.
+    for ( size_t ib = 0; ib < m_ConnPlan.size(); ib++ )
+    {
+        for ( const ConnElem &e : m_ConnPlan[ ib ].m_Elems )
+        {
+            if ( e.m_Type == ConnElem::RBE3 && !HasRotation( e.m_DOF ) && Collinear( e.m_Pnts ) )
+            {
+                warn( (int)ib, "Warning: RBE3 " + std::to_string( e.m_EID ) + " has its independent nodes in a line"
+                               " or fewer than three of them, so it can't carry a moment about that line.  Use RBE2 or CBUSH there." );
+            }
+        }
+    }
+}
+
+void FeaMeshMgrSingleton::WriteConnectionPlanNASTRAN( FILE* bdf_fp )
+{
+    if ( !bdf_fp )
+    {
+        return;
+    }
+
+    for ( const ConnBlock &block : m_ConnPlan )
+    {
+        for ( const ConnElem &e : block.m_Elems )
+        {
+            if ( e.m_Type == ConnElem::CBUSH && e.m_PropIndex >= 0 )
+            {
+                MarkPropMatUsed( e.m_PropIndex );
+            }
+        }
+    }
+
+    for ( const ConnBlock &block : m_ConnPlan )
+    {
+        string out = "$ Connection " + block.m_Name + "\n";
+        for ( const string &note : block.m_Notes )
+        {
+            out += "$   " + note + "\n";
+        }
+
+        for ( const ConnGrid &g : block.m_Grids )
+        {
+            string fmt = "GRID    ,%8lld,        ," + StringUtil::NasFmt( g.m_Pnt[0] ) + "," + StringUtil::NasFmt( g.m_Pnt[1] ) + "," + StringUtil::NasFmt( g.m_Pnt[2] ) + "\n";
+            char str[256];
+            snprintf( str, sizeof( str ), fmt.c_str(), g.m_ID, g.m_Pnt[0], g.m_Pnt[1], g.m_Pnt[2] );
+            out += str;
+        }
+
+        for ( const ConnElem &e : block.m_Elems )
+        {
+            if ( e.m_Type == ConnElem::RBE2 && e.m_Nodes.size() == 1 )
+            {
+                // Exactly as the original connection.
+                char str[256];
+                snprintf( str, sizeof( str ), "RBE2    ,%8d,%8d,%s,%8d\n", (int)e.m_EID, (int)e.m_Ref, e.m_DOF.c_str(), (int)e.m_Nodes[0] );
+                out += str;
+            }
+            else if ( e.m_Type == ConnElem::RBE2 )
+            {
+                vector < string > f = { Pad8( e.m_EID ), Pad8( e.m_Ref ), Pad8( e.m_DOF ) };
+                for ( long long int n : e.m_Nodes )
+                {
+                    f.push_back( Pad8( n ) );
+                }
+                AppendNasCard( out, "RBE2", f );
+            }
+            else if ( e.m_Type == ConnElem::RBE3 )
+            {
+                vector < string > f = { Pad8( e.m_EID ), "        ", Pad8( e.m_Ref ), Pad8( "123456" ), StringUtil::NasReal( 1.0 ), Pad8( e.m_DOF ) };
+                for ( long long int n : e.m_Nodes )
+                {
+                    f.push_back( Pad8( n ) );
+                }
+                AppendNasCard( out, "RBE3", f );
+            }
+            else if ( e.m_Type == ConnElem::CBUSH )
+            {
+                vector < string > f = { Pad8( e.m_EID ), Pad8( (long long int)( e.m_PropIndex + 1 ) ), Pad8( e.m_Ref ), Pad8( e.m_Nodes[0] ) };
+                if ( e.m_CID0 )
+                {
+                    f.insert( f.end(), { "        ", "        ", "        ", Pad8( 0LL ) } );
+                }
+                else
+                {
+                    f.insert( f.end(), { StringUtil::NasReal( e.m_Orient.x() ), StringUtil::NasReal( e.m_Orient.y() ), StringUtil::NasReal( e.m_Orient.z() ) } );
+                }
+                AppendNasCard( out, "CBUSH", f );
+            }
+        }
+
+        out += "\n";
+        fputs( out.c_str(), bdf_fp );
     }
 }
 
@@ -4489,13 +5223,22 @@ void FeaMeshMgrSingleton::WriteNASTRANProperties( FILE* bdf_fp )
         fprintf( bdf_fp, "\n" );
         fprintf( bdf_fp, "$Properties\n" );
 
+        // Bush properties first.  A line with a blank first field continues the card before it, and the blank
+        // line ahead of the materials would read as a PBUSH continuation without its K, B or GE flag.
         const vector < SimpleFeaMaterial > &mats = FeaMeshMgr.GetSimpleMaterialVec();
-        for ( unsigned int i = 0; i < FeaMeshMgr.GetSimplePropertyVec().size(); i++ )
+        for ( int pass = 0; pass < 2; pass++ )
         {
-            const SimpleFeaProperty &prop = FeaMeshMgr.GetSimplePropertyVec()[i];
-            const int imat = prop.GetSimpFeaMatIndex();
-            const SimpleFeaMaterial *mat = ( imat >= 0 && imat < (int)mats.size() ) ? &mats[imat] : nullptr;
-            prop.WriteNASTRAN( bdf_fp, i + 1, mat, (int)mats.size(), m_LaminateOmitMID4 );
+            for ( unsigned int i = 0; i < FeaMeshMgr.GetSimplePropertyVec().size(); i++ )
+            {
+                const SimpleFeaProperty &prop = FeaMeshMgr.GetSimplePropertyVec()[i];
+                if ( ( prop.m_FeaPropertyType == vsp::FEA_BUSH ) != ( pass == 0 ) )
+                {
+                    continue;
+                }
+                const int imat = prop.GetSimpFeaMatIndex();
+                const SimpleFeaMaterial *mat = ( imat >= 0 && imat < (int)mats.size() ) ? &mats[imat] : nullptr;
+                prop.WriteNASTRAN( bdf_fp, i + 1, mat, (int)mats.size(), m_LaminateOmitMID4 );
+            }
         }
     }
 }

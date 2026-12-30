@@ -1229,3 +1229,151 @@ void APITestSuite::TestFEALaminateExport()
 
     vsp::SetParmVal( omit_id, 0 );
 }
+
+static string AddTestFixPoint( const string &struct_id, double u, double w )
+{
+    string fp = vsp::AddFeaPartByID( struct_id, vsp::FEA_FIX_POINT );
+    vsp::SetParmVal( vsp::FindParm( fp, "PosU", "FeaFixPoint" ), u );
+    vsp::SetParmVal( vsp::FindParm( fp, "PosW", "FeaFixPoint" ), w );
+    return fp;
+}
+
+static string AddTestConnection( const string &assy, const string &a, const string &sa, const string &b, const string &sb, int type )
+{
+    string c = vsp::AddFeaAssemblyConnection( assy, a, sa, 0, b, sb, 0 );
+    vsp::SetParmVal( vsp::FindParm( c, "ConnType", "Connection" ), type );
+    vsp::SetParmVal( vsp::FindParm( c, "ConMode", "Connection" ), vsp::FEA_BCM_PIN );
+    return c;
+}
+
+static int CountLinesStartingWith( const string &fname, const string &start )
+{
+    int n = 0;
+    std::ifstream in( fname.c_str() );
+    string line;
+    while ( std::getline( in, line ) )
+    {
+        if ( line.compare( 0, start.size(), start ) == 0 )
+        {
+            n++;
+        }
+    }
+    return n;
+}
+
+void APITestSuite::TestFEAConnectionTypes()
+{
+    printf( "APITestSuite::TestFEAConnectionTypes()\n" );
+
+    vsp::VSPCheckSetup();
+    vsp::VSPRenew();
+
+    string pod_id = vsp::AddGeom( "POD" );
+    string sa = vsp::AddFeaStructure( pod_id );
+    string sb = vsp::AddFeaStructure( pod_id );
+    string assy = vsp::AddFeaAssembly();
+    vsp::AddFeaStructureToAssembly( assy, sa );
+    vsp::AddFeaStructureToAssembly( assy, sb );
+
+    string a1 = AddTestFixPoint( sa, 0.5, 0.25 ), b1 = AddTestFixPoint( sb, 0.5, 0.25 );
+    string a2 = AddTestFixPoint( sa, 0.3, 0.25 ), b2 = AddTestFixPoint( sb, 0.35, 0.25 );
+    string aoff = AddTestFixPoint( sa, 0.5, 0.5 );
+    vsp::SetParmVal( vsp::FindParm( aoff, "FixedPointType", "FeaFixPoint" ), vsp::FEA_FIX_PT_DELTA_UVN );
+    vsp::SetParmVal( vsp::FindParm( aoff, "DeltaN", "FeaFixPoint" ), 1.0 );
+    string b3 = AddTestFixPoint( sb, 0.45, 0.5 ), b4 = AddTestFixPoint( sb, 0.55, 0.5 );
+    string a3 = AddTestFixPoint( sa, 0.7, 0.75 ), b5 = AddTestFixPoint( sb, 0.65, 0.7 );
+    string b6 = AddTestFixPoint( sb, 0.75, 0.7 ), b7 = AddTestFixPoint( sb, 0.7, 0.8 );
+    string a4 = AddTestFixPoint( sa, 0.2, 0.6 ), a5 = AddTestFixPoint( sa, 0.8, 0.4 );
+
+    // Both ends on the body: two bush nodes, an RBE3 on each side and a CBUSH.
+    AddTestConnection( assy, a1, sa, b1, sb, vsp::FEA_CONN_RBE3_CBUSH_RBE3 );
+    // A CBUSH between two points apart, oriented by a vector across it.
+    AddTestConnection( assy, a2, sa, b2, sb, vsp::FEA_CONN_CBUSH );
+    // Two connections to one off-body point share one RBE3, with no CBUSH.
+    AddTestConnection( assy, aoff, sa, b3, sb, vsp::FEA_CONN_RBE3_CBUSH_RBE3 );
+    AddTestConnection( assy, aoff, sa, b4, sb, vsp::FEA_CONN_RBE3_CBUSH_RBE3 );
+    // Manual RBE3 on three points.
+    string c5 = AddTestConnection( assy, a3, sa, b5, sb, vsp::FEA_CONN_MANUAL );
+    vsp::AddFeaConnectionManualPoint( c5, b6, sb, 0 );
+    vsp::AddFeaConnectionManualPoint( c5, b7, sb, 0 );
+    // Manual RBE2s: the second makes b1 a dependent twice, so it is refused.
+    string c6 = AddTestConnection( assy, a4, sa, b1, sb, vsp::FEA_CONN_MANUAL );
+    vsp::SetParmVal( vsp::FindParm( c6, "ManualElem", "Connection" ), vsp::FEA_MANUAL_RBE2 );
+    string c7 = AddTestConnection( assy, a5, sa, b1, sb, vsp::FEA_CONN_MANUAL );
+    vsp::SetParmVal( vsp::FindParm( c7, "ManualElem", "Connection" ), vsp::FEA_MANUAL_RBE2 );
+    vsp::Update();
+    TEST_ASSERT( !vsp::ErrorMgr.PopErrorAndPrint( stdout ) );
+
+    for ( int i = 0; i < 2; i++ )
+    {
+        vsp::SetParmVal( vsp::FindParm( i == 0 ? sa : sb, "LegacySpiderBlocks", "StructSettings" ), 0 );
+        vsp::SetFeaMeshVal( pod_id, i, vsp::CFD_MAX_EDGE_LEN, 0.5 );
+        vsp::SetFeaMeshVal( pod_id, i, vsp::CFD_MIN_EDGE_LEN, 0.25 );
+    }
+    vsp::SetFeaAssemblyFileName( assy, vsp::FEA_NASTRAN_FILE_NAME, "apitest_FEAConnections.dat" );
+    vsp::ComputeFeaAssemblyMesh( assy );
+    TEST_ASSERT( !vsp::ErrorMgr.PopErrorAndPrint( stdout ) );
+
+    const string bdf = "apitest_FEAConnections.bdf";
+    TEST_ASSERT_EQUALS( CountLinesStartingWith( bdf, "RBE3" ), 4 );
+    TEST_ASSERT_EQUALS( CountLinesStartingWith( bdf, "CBUSH" ), 2 );
+    TEST_ASSERT_EQUALS( CountLinesStartingWith( bdf, "RBE2" ), 1 );
+    TEST_ASSERT_EQUALS( CountLinesStartingWith( bdf, "$   merged into RBE3" ), 1 );
+    TEST_ASSERT_EQUALS( CountLinesStartingWith( bdf, "$   Error: manual RBE2" ), 1 );
+
+    auto pbush = ReadNastranCards( bdf, "PBUSH" );
+    auto cbush = ReadNastranCards( bdf, "CBUSH" );
+    TEST_ASSERT_EQUALS( (int)pbush.size(), 1 );
+    TEST_ASSERT_EQUALS( (int)cbush.size(), 2 );
+    if ( pbush.size() == 1 && cbush.size() == 2 && cbush[0].size() >= 9 && cbush[1].size() >= 8 )
+    {
+        TEST_ASSERT( pbush[0][2] == "K" );
+        TEST_ASSERT( cbush[0][2] == pbush[0][1] );
+        // Coincident bush nodes: global axes.  Apart: an orientation vector, no CID.
+        TEST_ASSERT( cbush[0][8] == "0" );
+        TEST_ASSERT( !cbush[1][5].empty() );
+    }
+
+    // Every gridpoint a connection names is written, and written once.
+    std::map < string, int > grids;
+    for ( const auto &g : ReadNastranCards( bdf, "GRID" ) )
+    {
+        grids[ g[1] ]++;
+    }
+    bool once = true;
+    for ( const auto &g : grids )
+    {
+        once = once && g.second == 1;
+    }
+    TEST_ASSERT( once );
+
+    bool all_found = true;
+    for ( const string &card : { string( "RBE3" ), string( "CBUSH" ), string( "RBE2" ) } )
+    {
+        for ( const auto &c : ReadNastranCards( bdf, card ) )
+        {
+            vector < int > fields;
+            int first = card == "RBE3" ? 7 : ( card == "RBE2" ? 4 : 5 );
+            fields.push_back( card == "RBE3" ? 3 : ( card == "RBE2" ? 2 : 3 ) );
+            if ( card == "CBUSH" )
+            {
+                fields.push_back( 4 );
+            }
+            else
+            {
+                for ( int f = first; f < (int)c.size(); f++ )
+                {
+                    fields.push_back( f );
+                }
+            }
+            for ( int f : fields )
+            {
+                if ( f < (int)c.size() && !c[f].empty() && !grids.count( c[f] ) )
+                {
+                    all_found = false;
+                }
+            }
+        }
+    }
+    TEST_ASSERT( all_found );
+}

@@ -275,6 +275,8 @@ SimpleFeaMeshSettings::SimpleFeaMeshSettings()
 
     m_BeamPerElementNormal = true;
 
+    m_LegacySpiderBlocks = true;
+
     m_NodeOffset = 0;
     m_ElementOffset = 0;
 }
@@ -317,6 +319,8 @@ void SimpleFeaMeshSettings::CopyPostOpFrom( StructSettings* settings )
     m_ElementOffset = settings->m_ElementOffset.Get();
 
     m_BeamPerElementNormal = settings->m_BeamPerElementNormal.Get();
+
+    m_LegacySpiderBlocks = settings->m_LegacySpiderBlocks.Get();
 
     // Allow CAD output settings to be included as Post-Op for Structures
 

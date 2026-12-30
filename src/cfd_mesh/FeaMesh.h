@@ -237,6 +237,18 @@ public:
     vector < bool > m_FeaNodeVecUsed;
     // Per point group base: true when an element other than as a beam's mid node uses it.
     vector < bool > m_FeaNodeVecElemAttached;
+    // Whether node j is written with its part's gridpoints.  Fixed point nodes have their own block, and so
+    // do spider points when the legacy spider blocks are on.  Either way they are numbered at or below
+    // m_FixPtOffset.
+    bool PartNode( int j ) const
+    {
+        if ( m_StructSettings.m_LegacySpiderBlocks )
+        {
+            return m_FeaNodeVec[ j ]->m_Index > m_FixPtOffset;
+        }
+        return !m_FeaNodeVec[ j ]->m_FixedPointFlag;
+    }
+
     bool NastranNode( int j ) const
     {
         return j < (int)m_FeaNodeVecElemAttached.size() ? m_FeaNodeVecElemAttached[ j ] : true;

@@ -42,6 +42,7 @@ public:
         TEST_ADD( APITestSuite::TestFEAMesh )
         TEST_ADD( APITestSuite::TestFEALaminateExport )
         TEST_ADD( APITestSuite::TestFEABushProperty )
+        TEST_ADD( APITestSuite::TestFEAConnectionTypes )
         // XSec
         TEST_ADD( APITestSuite::TestEditXSec )
     }
@@ -69,6 +70,7 @@ private:
     void TestFEAMesh();
     void TestFEALaminateExport();
     void TestFEABushProperty();
+    void TestFEAConnectionTypes();
     // XSec
     void TestEditXSec();
 };

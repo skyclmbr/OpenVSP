@@ -750,7 +750,8 @@ void SimpleFeaProperty::WriteNASTRAN( FILE* fp, int prop_id, const SimpleFeaMate
 
     if ( m_FeaPropertyType == vsp::FEA_BUSH )
     {
-        // No material.  The B and GE lines are left out when they are all zero.
+        // No material.  The B and GE lines are left out when they are all zero; a continuation's flag goes in
+        // field 3.  GE is written with one value when only GE1 is set, the form Mystran reads.
         fprintf( fp, "$ %s\n", m_Name.c_str() );
         fprintf( fp, "PBUSH   ,%8d,       K", prop_id );
         for ( int i = 0; i < 6; i++ )
@@ -763,14 +764,21 @@ void SimpleFeaProperty::WriteNASTRAN( FILE* fp, int prop_id, const SimpleFeaMate
         const double *vals[] = { m_BushB, m_BushGE };
         for ( int k = 0; k < 2; k++ )
         {
-            bool any = false;
+            int nset = 0;
             for ( int i = 0; i < 6; i++ )
             {
-                any = any || vals[k][i] != 0.0;
+                if ( vals[k][i] != 0.0 )
+                {
+                    nset = i + 1;
+                }
             }
-            if ( any )
+            if ( k == 1 && nset == 1 )
             {
-                fprintf( fp, "        ,%s", flags[k] );
+                fprintf( fp, "        ,        ,%s,%s\n", flags[k], NasReal( vals[k][0] ).c_str() );
+            }
+            else if ( nset > 0 )
+            {
+                fprintf( fp, "        ,        ,%s", flags[k] );
                 for ( int i = 0; i < 6; i++ )
                 {
                     fprintf( fp, ",%s", NasReal( vals[k][i] ).c_str() );
