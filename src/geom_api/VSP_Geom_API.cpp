@@ -8641,6 +8641,155 @@ std::string GetFeaConnectionEndStructID( const std::string & connection_id )
     return conn->m_EndStructID;
 }
 
+void SetFeaConnectionBushPropertyID( const std::string & connection_id, const std::string & property_id )
+{
+    FeaConnection* conn = FindFeaConnection( connection_id, "SetFeaConnectionBushPropertyID" );
+    if ( !conn )
+    {
+        return;
+    }
+
+    FeaProperty* prop = StructureMgr.GetFeaProperty( property_id );
+    if ( !prop )
+    {
+        ErrorMgr.AddError( VSP_INVALID_ID, "SetFeaConnectionBushPropertyID::Can't Find FEA Property " + property_id );
+        return;
+    }
+    if ( prop->m_FeaPropertyType() != vsp::FEA_BUSH )
+    {
+        ErrorMgr.AddError( VSP_INVALID_TYPE, "SetFeaConnectionBushPropertyID::FEA Property " + property_id + " is not a bush property" );
+        return;
+    }
+
+    conn->m_BushPropertyID = property_id;
+    ErrorMgr.NoError();
+}
+
+std::string GetFeaConnectionBushPropertyID( const std::string & connection_id )
+{
+    FeaConnection* conn = FindFeaConnection( connection_id, "GetFeaConnectionBushPropertyID" );
+    if ( !conn )
+    {
+        return std::string();
+    }
+
+    ErrorMgr.NoError();
+    return conn->m_BushPropertyID;
+}
+
+void AddFeaConnectionManualPoint( const std::string & connection_id, const std::string & fix_pt_id, const std::string & struct_id, int surf_index )
+{
+    FeaConnection* conn = FindFeaConnection( connection_id, "AddFeaConnectionManualPoint" );
+    if ( !conn )
+    {
+        return;
+    }
+
+    if ( !FeaStructHoldsFixPoint( fix_pt_id, struct_id, "AddFeaConnectionManualPoint" ) )
+    {
+        return;
+    }
+
+    if ( surf_index < 0 )
+    {
+        ErrorMgr.AddError( VSP_INDEX_OUT_RANGE, "AddFeaConnectionManualPoint::Fixed point copy index " + std::to_string( surf_index ) + " is negative" );
+        return;
+    }
+
+    if ( !conn->AddManualPt( fix_pt_id, struct_id, surf_index ) )
+    {
+        ErrorMgr.AddError( VSP_INVALID_INPUT_VAL, "AddFeaConnectionManualPoint::" + fix_pt_id + " is the Ref Point or already connected" );
+        return;
+    }
+
+    conn->Update();
+    ErrorMgr.NoError();
+}
+
+void DeleteFeaConnectionManualPoint( const std::string & connection_id, int index )
+{
+    FeaConnection* conn = FindFeaConnection( connection_id, "DeleteFeaConnectionManualPoint" );
+    if ( !conn )
+    {
+        return;
+    }
+
+    if ( !conn->DelManualPt( index ) )
+    {
+        ErrorMgr.AddError( VSP_INDEX_OUT_RANGE, "DeleteFeaConnectionManualPoint::Index " + std::to_string( index ) + " out of range" );
+        return;
+    }
+
+    conn->Update();
+    ErrorMgr.NoError();
+}
+
+int NumFeaConnectionManualPoints( const std::string & connection_id )
+{
+    FeaConnection* conn = FindFeaConnection( connection_id, "NumFeaConnectionManualPoints" );
+    if ( !conn )
+    {
+        return 0;
+    }
+
+    ErrorMgr.NoError();
+    return ( int )conn->m_ManualPts.size();
+}
+
+//==== Find a manual point of a connection, reporting through the named caller ====//
+const FeaConnPoint* FindFeaConnectionManualPoint( const std::string & connection_id, int index, const std::string & caller )
+{
+    FeaConnection* conn = FindFeaConnection( connection_id, caller );
+    if ( !conn )
+    {
+        return nullptr;
+    }
+
+    if ( index < 0 || index >= ( int )conn->m_ManualPts.size() )
+    {
+        ErrorMgr.AddError( VSP_INDEX_OUT_RANGE, caller + "::Index " + std::to_string( index ) + " out of range" );
+        return nullptr;
+    }
+
+    return &conn->m_ManualPts[ index ];
+}
+
+std::string GetFeaConnectionManualFixPtID( const std::string & connection_id, int index )
+{
+    const FeaConnPoint* pt = FindFeaConnectionManualPoint( connection_id, index, "GetFeaConnectionManualFixPtID" );
+    if ( !pt )
+    {
+        return std::string();
+    }
+
+    ErrorMgr.NoError();
+    return pt->m_FixPtID;
+}
+
+std::string GetFeaConnectionManualStructID( const std::string & connection_id, int index )
+{
+    const FeaConnPoint* pt = FindFeaConnectionManualPoint( connection_id, index, "GetFeaConnectionManualStructID" );
+    if ( !pt )
+    {
+        return std::string();
+    }
+
+    ErrorMgr.NoError();
+    return pt->m_StructID;
+}
+
+int GetFeaConnectionManualSurfIndex( const std::string & connection_id, int index )
+{
+    const FeaConnPoint* pt = FindFeaConnectionManualPoint( connection_id, index, "GetFeaConnectionManualSurfIndex" );
+    if ( !pt )
+    {
+        return -1;
+    }
+
+    ErrorMgr.NoError();
+    return pt->m_SurfIndex;
+}
+
 std::string GetFeaAssemblyFileName( const std::string & assembly_id, int file_type )
 {
     FeaAssembly* assy = FindFeaAssembly( assembly_id, "GetFeaAssemblyFileName" );

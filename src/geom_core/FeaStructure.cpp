@@ -8807,6 +8807,31 @@ FeaConnection::FeaConnection( )
     m_ConMode.Init( "ConMode", "Connection", this, vsp::FEA_BCM_ALL, vsp::FEA_BCM_USER, vsp::FEA_BCM_PIN ); // not all possible.
     m_Constraints.Init( "Constraints", "Connection", this, 0, 0, 63 );
 
+    m_ConnType.Init( "ConnType", "Connection", this, vsp::FEA_CONN_RBE2, vsp::FEA_CONN_RBE2, vsp::FEA_NUM_CONN_TYPES - 1 );
+    m_ConnType.SetDescript( "Element(s) the connection writes" );
+
+    m_SpiderMode.Init( "SpiderMode", "Connection", this, vsp::FEA_SPIDER_RINGS, vsp::FEA_SPIDER_NONE, vsp::FEA_NUM_SPIDER_MODES - 1 );
+    m_SpiderMode.SetDescript( "Nodes around each fixed point that an RBE3 spreads to" );
+
+    m_SpiderRings.Init( "SpiderRings", "Connection", this, 1, 1, 50 );
+    m_SpiderRings.SetDescript( "Rings of elements around the fixed point node whose nodes join the spider" );
+
+    m_SpiderRadius.Init( "SpiderRadius", "Connection", this, 1.0, 0.0, 1.0e12 );
+    m_SpiderRadius.SetDescript( "Radius around the fixed point node within which connected nodes join the spider, in model units" );
+
+    m_ManualElem.Init( "ManualElem", "Connection", this, vsp::FEA_MANUAL_RBE3, vsp::FEA_MANUAL_RBE3, vsp::FEA_NUM_MANUAL_ELEMS - 1 );
+    m_ManualElem.SetDescript( "Element a manual connection writes" );
+
+    m_BushOrientMode.Init( "BushOrientMode", "Connection", this, vsp::FEA_BUSH_ORIENT_AUTO, vsp::FEA_BUSH_ORIENT_AUTO, vsp::FEA_NUM_BUSH_ORIENTS - 1 );
+    m_BushOrientMode.SetDescript( "How the connection's CBUSH is oriented" );
+
+    m_BushOrientX.Init( "BushOrientX", "Connection", this, 0.0, -1.0e12, 1.0e12 );
+    m_BushOrientX.SetDescript( "X component of the CBUSH orientation vector" );
+    m_BushOrientY.Init( "BushOrientY", "Connection", this, 0.0, -1.0e12, 1.0e12 );
+    m_BushOrientY.SetDescript( "Y component of the CBUSH orientation vector" );
+    m_BushOrientZ.Init( "BushOrientZ", "Connection", this, 1.0, -1.0e12, 1.0e12 );
+    m_BushOrientZ.SetDescript( "Z component of the CBUSH orientation vector" );
+
     m_ConnLineDO.m_Type = DrawObj::VSP_LINES;
     m_ConnLineDO.m_Screen = DrawObj::VSP_MAIN_SCREEN;
     m_ConnLineDO.m_LineWidth = 2.0;
@@ -8846,7 +8871,96 @@ void FeaConnection::Update( )
         m_Constraints.Set( bm.AsNum() );
     }
 
+    ValidateBushProperty();
+
     UpdateDrawObjs();
+}
+
+bool FeaConnection::UsesBush() const
+{
+    return m_ConnType() == vsp::FEA_CONN_RBE3_CBUSH_RBE3 || m_ConnType() == vsp::FEA_CONN_CBUSH;
+}
+
+bool FeaConnection::UsesSpider() const
+{
+    return m_ConnType() == vsp::FEA_CONN_RBE3_CBUSH_RBE3 || m_ConnType() == vsp::FEA_CONN_RBE3;
+}
+
+vector < FeaConnPoint > FeaConnection::GetConnectedPts() const
+{
+    vector < FeaConnPoint > pts;
+
+    FeaConnPoint end;
+    end.m_FixPtID = m_EndFixPtID;
+    end.m_StructID = m_EndStructID;
+    end.m_SurfIndex = m_EndFixPtSurfIndex();
+    pts.push_back( end );
+
+    if ( m_ConnType() == vsp::FEA_CONN_MANUAL )
+    {
+        pts.insert( pts.end(), m_ManualPts.begin(), m_ManualPts.end() );
+    }
+
+    return pts;
+}
+
+void FeaConnection::ValidateBushProperty()
+{
+    if ( !UsesBush() )
+    {
+        return;
+    }
+
+    FeaProperty* prop = StructureMgr.GetFeaProperty( m_BushPropertyID );
+    if ( !prop || prop->m_FeaPropertyType() != vsp::FEA_BUSH )
+    {
+        m_BushPropertyID = StructureMgr.GetSomeBushProperty();
+    }
+}
+
+bool FeaConnection::AddManualPt( const string &fixptid, const string &structid, int surfindex )
+{
+    // Each fixed point copy once, and never the Ref Point.
+    if ( fixptid == m_StartFixPtID && surfindex == m_StartFixPtSurfIndex() )
+    {
+        return false;
+    }
+
+    vector < FeaConnPoint > pts = GetConnectedPts();
+    for ( size_t i = 0; i < pts.size(); i++ )
+    {
+        if ( pts[i].m_FixPtID == fixptid && pts[i].m_SurfIndex == surfindex )
+        {
+            return false;
+        }
+    }
+    for ( size_t i = 0; i < m_ManualPts.size(); i++ )
+    {
+        if ( m_ManualPts[i].m_FixPtID == fixptid && m_ManualPts[i].m_SurfIndex == surfindex )
+        {
+            return false;
+        }
+    }
+
+    FeaConnPoint pt;
+    pt.m_FixPtID = fixptid;
+    pt.m_StructID = structid;
+    pt.m_SurfIndex = surfindex;
+    m_ManualPts.push_back( pt );
+
+    return true;
+}
+
+bool FeaConnection::DelManualPt( int index )
+{
+    if ( index < 0 || index >= (int)m_ManualPts.size() )
+    {
+        return false;
+    }
+
+    m_ManualPts.erase( m_ManualPts.begin() + index );
+
+    return true;
 }
 
 xmlNodePtr FeaConnection::EncodeXml( xmlNodePtr & node )
@@ -8861,6 +8975,22 @@ xmlNodePtr FeaConnection::EncodeXml( xmlNodePtr & node )
         XmlUtil::AddStringNode( conn_node, "StartStructID", m_StartStructID );
         XmlUtil::AddStringNode( conn_node, "EndFixPtID", m_EndFixPtID );
         XmlUtil::AddStringNode( conn_node, "EndStructID", m_EndStructID );
+
+        if ( !m_BushPropertyID.empty() )
+        {
+            XmlUtil::AddStringNode( conn_node, "BushPropertyID", m_BushPropertyID );
+        }
+
+        for ( size_t i = 0; i < m_ManualPts.size(); i++ )
+        {
+            xmlNodePtr pt_node = xmlNewChild( conn_node, nullptr, BAD_CAST "ManualPoint", nullptr );
+            if ( pt_node )
+            {
+                XmlUtil::AddStringNode( pt_node, "FixPtID", m_ManualPts[i].m_FixPtID );
+                XmlUtil::AddStringNode( pt_node, "StructID", m_ManualPts[i].m_StructID );
+                XmlUtil::AddIntNode( pt_node, "SurfIndex", m_ManualPts[i].m_SurfIndex );
+            }
+        }
     }
 
     return conn_node;
@@ -8876,6 +9006,22 @@ xmlNodePtr FeaConnection::DecodeXml( xmlNodePtr & conn_node )
         m_StartStructID = IDMgr.RemapRefID( XmlUtil::FindString( conn_node, "StartStructID", m_StartStructID ) );
         m_EndFixPtID = IDMgr.RemapRefID( XmlUtil::FindString( conn_node, "EndFixPtID", m_EndFixPtID ) );
         m_EndStructID = IDMgr.RemapRefID( XmlUtil::FindString( conn_node, "EndStructID", m_EndStructID ) );
+        m_BushPropertyID = IDMgr.RemapRefID( XmlUtil::FindString( conn_node, "BushPropertyID", m_BushPropertyID ) );
+
+        m_ManualPts.clear();
+        int npt = XmlUtil::GetNumNames( conn_node, "ManualPoint" );
+        for ( int i = 0; i < npt; i++ )
+        {
+            xmlNodePtr pt_node = XmlUtil::GetNode( conn_node, "ManualPoint", i );
+            if ( pt_node )
+            {
+                FeaConnPoint pt;
+                pt.m_FixPtID = IDMgr.RemapRefID( XmlUtil::FindString( pt_node, "FixPtID", string() ) );
+                pt.m_StructID = IDMgr.RemapRefID( XmlUtil::FindString( pt_node, "StructID", string() ) );
+                pt.m_SurfIndex = XmlUtil::FindInt( pt_node, "SurfIndex", 0 );
+                m_ManualPts.push_back( pt );
+            }
+        }
     }
 
     return conn_node;
@@ -8928,27 +9074,43 @@ void FeaConnection::LoadDrawObjs( std::vector< DrawObj* > & draw_obj_vec )
 void FeaConnection::UpdateDrawObjs()
 {
     FeaFixPoint* start_pt = dynamic_cast< FeaFixPoint* > ( StructureMgr.GetFeaPart( m_StartFixPtID ) );
-    FeaFixPoint* end_pt = dynamic_cast< FeaFixPoint* > ( StructureMgr.GetFeaPart( m_EndFixPtID ) );
 
-    if ( start_pt && end_pt )
+    if ( start_pt )
     {
         vector <vec3d> sp = start_pt->GetPntVec( 1.0 );
-        vector <vec3d> ep = end_pt->GetPntVec( 1.0 );
 
-        if ( m_StartFixPtSurfIndex() >= 0 && m_StartFixPtSurfIndex() < sp.size() &&
-             m_EndFixPtSurfIndex() >= 0 && m_EndFixPtSurfIndex() < ep.size() )
+        if ( m_StartFixPtSurfIndex() >= 0 && m_StartFixPtSurfIndex() < sp.size() )
         {
-            vector < vec3d > pv( 2 );
-            pv[ 0 ] = sp[ m_StartFixPtSurfIndex() ];
-            pv[ 1 ] = ep[ m_EndFixPtSurfIndex() ];
+            // A line from the Ref Point to each Connected Point.
+            vector < vec3d > lines;
+            vector < vec3d > pts( 1, sp[ m_StartFixPtSurfIndex() ] );
 
-            m_ConnLineDO.m_GeomChanged = true;
-            m_ConnLineDO.m_PntVec = pv;
-            m_ConnLineDO.m_Visible = true;
+            vector < FeaConnPoint > conn_pts = GetConnectedPts();
+            for ( size_t i = 0; i < conn_pts.size(); i++ )
+            {
+                FeaFixPoint* end_pt = dynamic_cast< FeaFixPoint* > ( StructureMgr.GetFeaPart( conn_pts[i].m_FixPtID ) );
+                if ( end_pt )
+                {
+                    vector <vec3d> ep = end_pt->GetPntVec( 1.0 );
+                    if ( conn_pts[i].m_SurfIndex >= 0 && conn_pts[i].m_SurfIndex < ep.size() )
+                    {
+                        lines.push_back( sp[ m_StartFixPtSurfIndex() ] );
+                        lines.push_back( ep[ conn_pts[i].m_SurfIndex ] );
+                        pts.push_back( ep[ conn_pts[i].m_SurfIndex ] );
+                    }
+                }
+            }
 
-            m_ConnPtsDO.m_GeomChanged = true;
-            m_ConnPtsDO.m_PntVec = pv;
-            m_ConnPtsDO.m_Visible = true;
+            if ( !lines.empty() )
+            {
+                m_ConnLineDO.m_GeomChanged = true;
+                m_ConnLineDO.m_PntVec = lines;
+                m_ConnLineDO.m_Visible = true;
+
+                m_ConnPtsDO.m_GeomChanged = true;
+                m_ConnPtsDO.m_PntVec = pts;
+                m_ConnPtsDO.m_Visible = true;
+            }
         }
     }
 }

@@ -1097,6 +1097,14 @@ public:
     int m_FeaLayerCount;
 };
 
+// A fixed point picked for a connection: which structure, and which of the fixed point's copies.
+struct FeaConnPoint
+{
+    string m_FixPtID;
+    string m_StructID;
+    int m_SurfIndex = 0;
+};
+
 class FeaConnection : public ParmContainer
 {
 public:
@@ -1128,6 +1136,34 @@ public:
 
     IntParm m_ConMode;
     IntParm m_Constraints;
+
+    // Connection Definition.  New files and old ones load as RBE2, the original connection.
+    IntParm m_ConnType;
+    IntParm m_SpiderMode;
+    IntParm m_SpiderRings;
+    Parm m_SpiderRadius;
+    IntParm m_ManualElem;
+    IntParm m_BushOrientMode;
+    Parm m_BushOrientX;
+    Parm m_BushOrientY;
+    Parm m_BushOrientZ;
+
+    string m_BushPropertyID;
+
+    // Manual type: Connected Points after the end point.  The end point is always the first.
+    vector < FeaConnPoint > m_ManualPts;
+
+    bool UsesBush() const;
+    bool UsesSpider() const;
+
+    // Every Connected Point: the end point, then the manual points when the type is manual.
+    vector < FeaConnPoint > GetConnectedPts() const;
+
+    // Make sure a bush property is picked when the type needs one.
+    void ValidateBushProperty();
+
+    bool AddManualPt( const string &fixptid, const string &structid, int surfindex );
+    bool DelManualPt( int index );
 
 protected:
 

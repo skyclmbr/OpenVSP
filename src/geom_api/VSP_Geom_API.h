@@ -23790,6 +23790,535 @@ extern std::string GetFeaConnectionEndStructID( const std::string & connection_i
     \ingroup FEAMesh
 */
 /*!
+    Set the bush property of an FEA connection, used by the FEA_CONN_RBE3_CBUSH_RBE3 and FEA_CONN_CBUSH types.  The property must be an FEA_BUSH property.
+    \forcpponly
+    \code{.cpp}
+    string pod_id = AddGeom( "POD" );
+
+    string struct_id_1 = AddFeaStructure( pod_id );
+    string struct_id_2 = AddFeaStructure( pod_id );
+
+    string fix_pt_1 = AddFeaPartByID( struct_id_1, FEA_FIX_POINT );
+    string fix_pt_2 = AddFeaPartByID( struct_id_2, FEA_FIX_POINT );
+    string fix_pt_3 = AddFeaPartByID( struct_id_2, FEA_FIX_POINT );
+
+    string assembly_id = AddFeaAssembly();
+
+    AddFeaStructureToAssembly( assembly_id, struct_id_1 );
+    AddFeaStructureToAssembly( assembly_id, struct_id_2 );
+
+    string conn_id = AddFeaAssemblyConnection( assembly_id, fix_pt_1, struct_id_1, 0, fix_pt_2, struct_id_2, 0 );
+
+    SetParmVal( FindParm( conn_id, "ConnType", "Connection" ), FEA_CONN_CBUSH );
+
+    string bush_id = AddFeaProperty( FEA_BUSH );
+    SetParmVal( FindParm( bush_id, "BushK1", "FeaProperty" ), 1.0e5 );
+
+    SetFeaConnectionBushPropertyID( conn_id, bush_id );
+
+    if ( GetFeaConnectionBushPropertyID( conn_id ) != bush_id )
+    {
+        Print( "ERROR: SetFeaConnectionBushPropertyID did not set the bush property" );
+        __failure++;
+    }
+    \endcode
+    \endforcpponly
+    \beginPythonOnly
+    \code{.py}
+    pod_id = AddGeom( "POD" )
+
+    struct_id_1 = AddFeaStructure( pod_id )
+    struct_id_2 = AddFeaStructure( pod_id )
+
+    fix_pt_1 = AddFeaPartByID( struct_id_1, FEA_FIX_POINT )
+    fix_pt_2 = AddFeaPartByID( struct_id_2, FEA_FIX_POINT )
+    fix_pt_3 = AddFeaPartByID( struct_id_2, FEA_FIX_POINT )
+
+    assembly_id = AddFeaAssembly()
+
+    AddFeaStructureToAssembly( assembly_id, struct_id_1 )
+    AddFeaStructureToAssembly( assembly_id, struct_id_2 )
+
+    conn_id = AddFeaAssemblyConnection( assembly_id, fix_pt_1, struct_id_1, 0, fix_pt_2, struct_id_2, 0 )
+
+    SetParmVal( FindParm( conn_id, "ConnType", "Connection" ), FEA_CONN_CBUSH )
+
+    bush_id = AddFeaProperty( FEA_BUSH )
+    SetParmVal( FindParm( bush_id, "BushK1", "FeaProperty" ), 1.0e5 )
+
+    SetFeaConnectionBushPropertyID( conn_id, bush_id )
+
+    assert GetFeaConnectionBushPropertyID( conn_id ) == bush_id, "SetFeaConnectionBushPropertyID did not set the bush property"
+
+    \endcode
+    \endPythonOnly
+    \sa GetFeaConnectionBushPropertyID, AddFeaProperty, FEA_CONN_TYPE
+    \param [in] connection_id string FEA Connection ID
+    \param [in] property_id string FEA_BUSH property ID
+*/
+
+extern void SetFeaConnectionBushPropertyID( const std::string & connection_id, const std::string & property_id );
+
+/*!
+    \ingroup FEAMesh
+*/
+/*!
+    Get the bush property of an FEA connection.  A connection whose type uses a CBUSH is given a bush property when it is updated, if it has none.
+    \forcpponly
+    \code{.cpp}
+    string pod_id = AddGeom( "POD" );
+
+    string struct_id_1 = AddFeaStructure( pod_id );
+    string struct_id_2 = AddFeaStructure( pod_id );
+
+    string fix_pt_1 = AddFeaPartByID( struct_id_1, FEA_FIX_POINT );
+    string fix_pt_2 = AddFeaPartByID( struct_id_2, FEA_FIX_POINT );
+    string fix_pt_3 = AddFeaPartByID( struct_id_2, FEA_FIX_POINT );
+
+    string assembly_id = AddFeaAssembly();
+
+    AddFeaStructureToAssembly( assembly_id, struct_id_1 );
+    AddFeaStructureToAssembly( assembly_id, struct_id_2 );
+
+    string conn_id = AddFeaAssemblyConnection( assembly_id, fix_pt_1, struct_id_1, 0, fix_pt_2, struct_id_2, 0 );
+
+    SetParmVal( FindParm( conn_id, "ConnType", "Connection" ), FEA_CONN_RBE3_CBUSH_RBE3 );
+    Update();
+
+    string bush_id = GetFeaConnectionBushPropertyID( conn_id );
+
+    if ( GetParmVal( FindParm( bush_id, "FeaPropertyType", "FeaProperty" ) ) != FEA_BUSH )
+    {
+        Print( "ERROR: GetFeaConnectionBushPropertyID did not return a bush property" );
+        __failure++;
+    }
+    \endcode
+    \endforcpponly
+    \beginPythonOnly
+    \code{.py}
+    pod_id = AddGeom( "POD" )
+
+    struct_id_1 = AddFeaStructure( pod_id )
+    struct_id_2 = AddFeaStructure( pod_id )
+
+    fix_pt_1 = AddFeaPartByID( struct_id_1, FEA_FIX_POINT )
+    fix_pt_2 = AddFeaPartByID( struct_id_2, FEA_FIX_POINT )
+    fix_pt_3 = AddFeaPartByID( struct_id_2, FEA_FIX_POINT )
+
+    assembly_id = AddFeaAssembly()
+
+    AddFeaStructureToAssembly( assembly_id, struct_id_1 )
+    AddFeaStructureToAssembly( assembly_id, struct_id_2 )
+
+    conn_id = AddFeaAssemblyConnection( assembly_id, fix_pt_1, struct_id_1, 0, fix_pt_2, struct_id_2, 0 )
+
+    SetParmVal( FindParm( conn_id, "ConnType", "Connection" ), FEA_CONN_RBE3_CBUSH_RBE3 )
+    Update()
+
+    bush_id = GetFeaConnectionBushPropertyID( conn_id )
+
+    assert GetParmVal( FindParm( bush_id, "FeaPropertyType", "FeaProperty" ) ) == FEA_BUSH, "GetFeaConnectionBushPropertyID did not return a bush property"
+
+    \endcode
+    \endPythonOnly
+    \sa SetFeaConnectionBushPropertyID
+    \param [in] connection_id string FEA Connection ID
+    \return string FEA property ID
+*/
+
+extern std::string GetFeaConnectionBushPropertyID( const std::string & connection_id );
+
+/*!
+    \ingroup FEAMesh
+*/
+/*!
+    Add a Connected Point to a manual (FEA_CONN_MANUAL) FEA connection.  The connection's end fixed point is always its first Connected Point; this adds the ones after it.  A fixed point copy can be added once, and not the Ref Point.
+    \forcpponly
+    \code{.cpp}
+    string pod_id = AddGeom( "POD" );
+
+    string struct_id_1 = AddFeaStructure( pod_id );
+    string struct_id_2 = AddFeaStructure( pod_id );
+
+    string fix_pt_1 = AddFeaPartByID( struct_id_1, FEA_FIX_POINT );
+    string fix_pt_2 = AddFeaPartByID( struct_id_2, FEA_FIX_POINT );
+    string fix_pt_3 = AddFeaPartByID( struct_id_2, FEA_FIX_POINT );
+
+    string assembly_id = AddFeaAssembly();
+
+    AddFeaStructureToAssembly( assembly_id, struct_id_1 );
+    AddFeaStructureToAssembly( assembly_id, struct_id_2 );
+
+    string conn_id = AddFeaAssemblyConnection( assembly_id, fix_pt_1, struct_id_1, 0, fix_pt_2, struct_id_2, 0 );
+
+    SetParmVal( FindParm( conn_id, "ConnType", "Connection" ), FEA_CONN_MANUAL );
+
+    AddFeaConnectionManualPoint( conn_id, fix_pt_3, struct_id_2, 0 );
+
+    if ( NumFeaConnectionManualPoints( conn_id ) != 1 )
+    {
+        Print( "ERROR: AddFeaConnectionManualPoint did not add the point" );
+        __failure++;
+    }
+    \endcode
+    \endforcpponly
+    \beginPythonOnly
+    \code{.py}
+    pod_id = AddGeom( "POD" )
+
+    struct_id_1 = AddFeaStructure( pod_id )
+    struct_id_2 = AddFeaStructure( pod_id )
+
+    fix_pt_1 = AddFeaPartByID( struct_id_1, FEA_FIX_POINT )
+    fix_pt_2 = AddFeaPartByID( struct_id_2, FEA_FIX_POINT )
+    fix_pt_3 = AddFeaPartByID( struct_id_2, FEA_FIX_POINT )
+
+    assembly_id = AddFeaAssembly()
+
+    AddFeaStructureToAssembly( assembly_id, struct_id_1 )
+    AddFeaStructureToAssembly( assembly_id, struct_id_2 )
+
+    conn_id = AddFeaAssemblyConnection( assembly_id, fix_pt_1, struct_id_1, 0, fix_pt_2, struct_id_2, 0 )
+
+    SetParmVal( FindParm( conn_id, "ConnType", "Connection" ), FEA_CONN_MANUAL )
+
+    AddFeaConnectionManualPoint( conn_id, fix_pt_3, struct_id_2, 0 )
+
+    assert NumFeaConnectionManualPoints( conn_id ) == 1, "AddFeaConnectionManualPoint did not add the point"
+
+    \endcode
+    \endPythonOnly
+    \sa DeleteFeaConnectionManualPoint, NumFeaConnectionManualPoints, FEA_CONN_TYPE
+    \param [in] connection_id string FEA Connection ID
+    \param [in] fix_pt_id string fixed point FeaPart ID
+    \param [in] struct_id string ID of the FeaStructure holding the fixed point
+    \param [in] surf_index int Which copy of the fixed point (symmetric or array copies), from 0
+*/
+
+extern void AddFeaConnectionManualPoint( const std::string & connection_id, const std::string & fix_pt_id, const std::string & struct_id, int surf_index );
+
+/*!
+    \ingroup FEAMesh
+*/
+/*!
+    Remove one of the Connected Points added to a manual FEA connection with AddFeaConnectionManualPoint.
+    \forcpponly
+    \code{.cpp}
+    string pod_id = AddGeom( "POD" );
+
+    string struct_id_1 = AddFeaStructure( pod_id );
+    string struct_id_2 = AddFeaStructure( pod_id );
+
+    string fix_pt_1 = AddFeaPartByID( struct_id_1, FEA_FIX_POINT );
+    string fix_pt_2 = AddFeaPartByID( struct_id_2, FEA_FIX_POINT );
+    string fix_pt_3 = AddFeaPartByID( struct_id_2, FEA_FIX_POINT );
+
+    string assembly_id = AddFeaAssembly();
+
+    AddFeaStructureToAssembly( assembly_id, struct_id_1 );
+    AddFeaStructureToAssembly( assembly_id, struct_id_2 );
+
+    string conn_id = AddFeaAssemblyConnection( assembly_id, fix_pt_1, struct_id_1, 0, fix_pt_2, struct_id_2, 0 );
+
+    AddFeaConnectionManualPoint( conn_id, fix_pt_3, struct_id_2, 0 );
+
+    DeleteFeaConnectionManualPoint( conn_id, 0 );
+
+    if ( NumFeaConnectionManualPoints( conn_id ) != 0 )
+    {
+        Print( "ERROR: DeleteFeaConnectionManualPoint did not remove the point" );
+        __failure++;
+    }
+    \endcode
+    \endforcpponly
+    \beginPythonOnly
+    \code{.py}
+    pod_id = AddGeom( "POD" )
+
+    struct_id_1 = AddFeaStructure( pod_id )
+    struct_id_2 = AddFeaStructure( pod_id )
+
+    fix_pt_1 = AddFeaPartByID( struct_id_1, FEA_FIX_POINT )
+    fix_pt_2 = AddFeaPartByID( struct_id_2, FEA_FIX_POINT )
+    fix_pt_3 = AddFeaPartByID( struct_id_2, FEA_FIX_POINT )
+
+    assembly_id = AddFeaAssembly()
+
+    AddFeaStructureToAssembly( assembly_id, struct_id_1 )
+    AddFeaStructureToAssembly( assembly_id, struct_id_2 )
+
+    conn_id = AddFeaAssemblyConnection( assembly_id, fix_pt_1, struct_id_1, 0, fix_pt_2, struct_id_2, 0 )
+
+    AddFeaConnectionManualPoint( conn_id, fix_pt_3, struct_id_2, 0 )
+
+    DeleteFeaConnectionManualPoint( conn_id, 0 )
+
+    assert NumFeaConnectionManualPoints( conn_id ) == 0, "DeleteFeaConnectionManualPoint did not remove the point"
+
+    \endcode
+    \endPythonOnly
+    \sa AddFeaConnectionManualPoint
+    \param [in] connection_id string FEA Connection ID
+    \param [in] index int Index of the added point, from 0
+*/
+
+extern void DeleteFeaConnectionManualPoint( const std::string & connection_id, int index );
+
+/*!
+    \ingroup FEAMesh
+*/
+/*!
+    Get the number of Connected Points added to a manual FEA connection, not counting its end fixed point.
+    \forcpponly
+    \code{.cpp}
+    string pod_id = AddGeom( "POD" );
+
+    string struct_id_1 = AddFeaStructure( pod_id );
+    string struct_id_2 = AddFeaStructure( pod_id );
+
+    string fix_pt_1 = AddFeaPartByID( struct_id_1, FEA_FIX_POINT );
+    string fix_pt_2 = AddFeaPartByID( struct_id_2, FEA_FIX_POINT );
+    string fix_pt_3 = AddFeaPartByID( struct_id_2, FEA_FIX_POINT );
+
+    string assembly_id = AddFeaAssembly();
+
+    AddFeaStructureToAssembly( assembly_id, struct_id_1 );
+    AddFeaStructureToAssembly( assembly_id, struct_id_2 );
+
+    string conn_id = AddFeaAssemblyConnection( assembly_id, fix_pt_1, struct_id_1, 0, fix_pt_2, struct_id_2, 0 );
+
+    if ( NumFeaConnectionManualPoints( conn_id ) != 0 )
+    {
+        Print( "ERROR: a new connection already holds manual points" );
+        __failure++;
+    }
+    \endcode
+    \endforcpponly
+    \beginPythonOnly
+    \code{.py}
+    pod_id = AddGeom( "POD" )
+
+    struct_id_1 = AddFeaStructure( pod_id )
+    struct_id_2 = AddFeaStructure( pod_id )
+
+    fix_pt_1 = AddFeaPartByID( struct_id_1, FEA_FIX_POINT )
+    fix_pt_2 = AddFeaPartByID( struct_id_2, FEA_FIX_POINT )
+    fix_pt_3 = AddFeaPartByID( struct_id_2, FEA_FIX_POINT )
+
+    assembly_id = AddFeaAssembly()
+
+    AddFeaStructureToAssembly( assembly_id, struct_id_1 )
+    AddFeaStructureToAssembly( assembly_id, struct_id_2 )
+
+    conn_id = AddFeaAssemblyConnection( assembly_id, fix_pt_1, struct_id_1, 0, fix_pt_2, struct_id_2, 0 )
+
+    assert NumFeaConnectionManualPoints( conn_id ) == 0, "a new connection already holds manual points"
+
+    \endcode
+    \endPythonOnly
+    \sa AddFeaConnectionManualPoint, GetFeaConnectionManualFixPtID
+    \param [in] connection_id string FEA Connection ID
+    \return int Number of added Connected Points
+*/
+
+extern int NumFeaConnectionManualPoints( const std::string & connection_id );
+
+/*!
+    \ingroup FEAMesh
+*/
+/*!
+    Get the fixed point of one of the Connected Points added to a manual FEA connection.
+    \forcpponly
+    \code{.cpp}
+    string pod_id = AddGeom( "POD" );
+
+    string struct_id_1 = AddFeaStructure( pod_id );
+    string struct_id_2 = AddFeaStructure( pod_id );
+
+    string fix_pt_1 = AddFeaPartByID( struct_id_1, FEA_FIX_POINT );
+    string fix_pt_2 = AddFeaPartByID( struct_id_2, FEA_FIX_POINT );
+    string fix_pt_3 = AddFeaPartByID( struct_id_2, FEA_FIX_POINT );
+
+    string assembly_id = AddFeaAssembly();
+
+    AddFeaStructureToAssembly( assembly_id, struct_id_1 );
+    AddFeaStructureToAssembly( assembly_id, struct_id_2 );
+
+    string conn_id = AddFeaAssemblyConnection( assembly_id, fix_pt_1, struct_id_1, 0, fix_pt_2, struct_id_2, 0 );
+
+    AddFeaConnectionManualPoint( conn_id, fix_pt_3, struct_id_2, 0 );
+
+    if ( GetFeaConnectionManualFixPtID( conn_id, 0 ) != fix_pt_3 )
+    {
+        Print( "ERROR: GetFeaConnectionManualFixPtID did not return the point" );
+        __failure++;
+    }
+    \endcode
+    \endforcpponly
+    \beginPythonOnly
+    \code{.py}
+    pod_id = AddGeom( "POD" )
+
+    struct_id_1 = AddFeaStructure( pod_id )
+    struct_id_2 = AddFeaStructure( pod_id )
+
+    fix_pt_1 = AddFeaPartByID( struct_id_1, FEA_FIX_POINT )
+    fix_pt_2 = AddFeaPartByID( struct_id_2, FEA_FIX_POINT )
+    fix_pt_3 = AddFeaPartByID( struct_id_2, FEA_FIX_POINT )
+
+    assembly_id = AddFeaAssembly()
+
+    AddFeaStructureToAssembly( assembly_id, struct_id_1 )
+    AddFeaStructureToAssembly( assembly_id, struct_id_2 )
+
+    conn_id = AddFeaAssemblyConnection( assembly_id, fix_pt_1, struct_id_1, 0, fix_pt_2, struct_id_2, 0 )
+
+    AddFeaConnectionManualPoint( conn_id, fix_pt_3, struct_id_2, 0 )
+
+    assert GetFeaConnectionManualFixPtID( conn_id, 0 ) == fix_pt_3, "GetFeaConnectionManualFixPtID did not return the point"
+
+    \endcode
+    \endPythonOnly
+    \sa AddFeaConnectionManualPoint, NumFeaConnectionManualPoints
+    \param [in] connection_id string FEA Connection ID
+    \param [in] index int Index of the added point, from 0
+    \return string fixed point FeaPart ID
+*/
+
+extern std::string GetFeaConnectionManualFixPtID( const std::string & connection_id, int index );
+
+/*!
+    \ingroup FEAMesh
+*/
+/*!
+    Get the Structure of one of the Connected Points added to a manual FEA connection.
+    \forcpponly
+    \code{.cpp}
+    string pod_id = AddGeom( "POD" );
+
+    string struct_id_1 = AddFeaStructure( pod_id );
+    string struct_id_2 = AddFeaStructure( pod_id );
+
+    string fix_pt_1 = AddFeaPartByID( struct_id_1, FEA_FIX_POINT );
+    string fix_pt_2 = AddFeaPartByID( struct_id_2, FEA_FIX_POINT );
+    string fix_pt_3 = AddFeaPartByID( struct_id_2, FEA_FIX_POINT );
+
+    string assembly_id = AddFeaAssembly();
+
+    AddFeaStructureToAssembly( assembly_id, struct_id_1 );
+    AddFeaStructureToAssembly( assembly_id, struct_id_2 );
+
+    string conn_id = AddFeaAssemblyConnection( assembly_id, fix_pt_1, struct_id_1, 0, fix_pt_2, struct_id_2, 0 );
+
+    AddFeaConnectionManualPoint( conn_id, fix_pt_3, struct_id_2, 0 );
+
+    if ( GetFeaConnectionManualStructID( conn_id, 0 ) != struct_id_2 )
+    {
+        Print( "ERROR: GetFeaConnectionManualStructID did not return the point" );
+        __failure++;
+    }
+    \endcode
+    \endforcpponly
+    \beginPythonOnly
+    \code{.py}
+    pod_id = AddGeom( "POD" )
+
+    struct_id_1 = AddFeaStructure( pod_id )
+    struct_id_2 = AddFeaStructure( pod_id )
+
+    fix_pt_1 = AddFeaPartByID( struct_id_1, FEA_FIX_POINT )
+    fix_pt_2 = AddFeaPartByID( struct_id_2, FEA_FIX_POINT )
+    fix_pt_3 = AddFeaPartByID( struct_id_2, FEA_FIX_POINT )
+
+    assembly_id = AddFeaAssembly()
+
+    AddFeaStructureToAssembly( assembly_id, struct_id_1 )
+    AddFeaStructureToAssembly( assembly_id, struct_id_2 )
+
+    conn_id = AddFeaAssemblyConnection( assembly_id, fix_pt_1, struct_id_1, 0, fix_pt_2, struct_id_2, 0 )
+
+    AddFeaConnectionManualPoint( conn_id, fix_pt_3, struct_id_2, 0 )
+
+    assert GetFeaConnectionManualStructID( conn_id, 0 ) == struct_id_2, "GetFeaConnectionManualStructID did not return the point"
+
+    \endcode
+    \endPythonOnly
+    \sa AddFeaConnectionManualPoint, NumFeaConnectionManualPoints
+    \param [in] connection_id string FEA Connection ID
+    \param [in] index int Index of the added point, from 0
+    \return string FeaStructure ID
+*/
+
+extern std::string GetFeaConnectionManualStructID( const std::string & connection_id, int index );
+
+/*!
+    \ingroup FEAMesh
+*/
+/*!
+    Get which copy of its fixed point one of the Connected Points added to a manual FEA connection is.
+    \forcpponly
+    \code{.cpp}
+    string pod_id = AddGeom( "POD" );
+
+    string struct_id_1 = AddFeaStructure( pod_id );
+    string struct_id_2 = AddFeaStructure( pod_id );
+
+    string fix_pt_1 = AddFeaPartByID( struct_id_1, FEA_FIX_POINT );
+    string fix_pt_2 = AddFeaPartByID( struct_id_2, FEA_FIX_POINT );
+    string fix_pt_3 = AddFeaPartByID( struct_id_2, FEA_FIX_POINT );
+
+    string assembly_id = AddFeaAssembly();
+
+    AddFeaStructureToAssembly( assembly_id, struct_id_1 );
+    AddFeaStructureToAssembly( assembly_id, struct_id_2 );
+
+    string conn_id = AddFeaAssemblyConnection( assembly_id, fix_pt_1, struct_id_1, 0, fix_pt_2, struct_id_2, 0 );
+
+    AddFeaConnectionManualPoint( conn_id, fix_pt_3, struct_id_2, 0 );
+
+    if ( GetFeaConnectionManualSurfIndex( conn_id, 0 ) != 0 )
+    {
+        Print( "ERROR: GetFeaConnectionManualSurfIndex did not return the copy" );
+        __failure++;
+    }
+    \endcode
+    \endforcpponly
+    \beginPythonOnly
+    \code{.py}
+    pod_id = AddGeom( "POD" )
+
+    struct_id_1 = AddFeaStructure( pod_id )
+    struct_id_2 = AddFeaStructure( pod_id )
+
+    fix_pt_1 = AddFeaPartByID( struct_id_1, FEA_FIX_POINT )
+    fix_pt_2 = AddFeaPartByID( struct_id_2, FEA_FIX_POINT )
+    fix_pt_3 = AddFeaPartByID( struct_id_2, FEA_FIX_POINT )
+
+    assembly_id = AddFeaAssembly()
+
+    AddFeaStructureToAssembly( assembly_id, struct_id_1 )
+    AddFeaStructureToAssembly( assembly_id, struct_id_2 )
+
+    conn_id = AddFeaAssemblyConnection( assembly_id, fix_pt_1, struct_id_1, 0, fix_pt_2, struct_id_2, 0 )
+
+    AddFeaConnectionManualPoint( conn_id, fix_pt_3, struct_id_2, 0 )
+
+    assert GetFeaConnectionManualSurfIndex( conn_id, 0 ) == 0, "GetFeaConnectionManualSurfIndex did not return the copy"
+
+    \endcode
+    \endPythonOnly
+    \sa AddFeaConnectionManualPoint, NumFeaConnectionManualPoints
+    \param [in] connection_id string FEA Connection ID
+    \param [in] index int Index of the added point, from 0
+    \return int Fixed point copy index
+*/
+
+extern int GetFeaConnectionManualSurfIndex( const std::string & connection_id, int index );
+
+/*!
+    \ingroup FEAMesh
+*/
+/*!
     Mesh and write out an FEA Assembly.  Any Structure in the assembly that has not been meshed yet
     is meshed first.
     \forcpponly

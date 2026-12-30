@@ -637,6 +637,47 @@ enum FEA_BC_TYPE { FEA_BC_STRUCTURE,	/*!< FEA boundary condition assigned to str
 /*!
 	\ingroup Enumerations
 */
+/*! Enum for the element(s) an FEA assembly connection writes.  The Ref Point is the connection's start fixed point and the Connected Point its end. */
+enum FEA_CONN_TYPE { FEA_CONN_RBE2,	/*!< One RBE2: Ref Point independent, Connected Point dependent (the original connection) */
+                     FEA_CONN_RBE3_CBUSH_RBE3,	/*!< Two new nodes midway between the points, each the reference of an RBE3 on one point and its spider, joined by a CBUSH */
+                     FEA_CONN_RBE3,	/*!< One RBE3: Ref Point is the reference, the Connected Point and its spider are the independents */
+                     FEA_CONN_CBUSH,	/*!< One CBUSH between the two fixed point nodes */
+                     FEA_CONN_MANUAL,	/*!< One RBE3 or RBE2 from the Ref Point to a hand-picked list of Connected Points */
+                     FEA_NUM_CONN_TYPES	/*!< Number of FEA connection types */
+};
+
+/*!
+	\ingroup Enumerations
+*/
+/*! Enum for which nodes around a fixed point an RBE3 connection spreads to. */
+enum FEA_CONN_SPIDER_MODE { FEA_SPIDER_NONE,	/*!< The fixed point node only */
+                            FEA_SPIDER_RINGS,	/*!< The nodes of the elements within a number of rings of the fixed point node */
+                            FEA_SPIDER_RADIUS,	/*!< The nodes connected to the fixed point node, through elements, that lie within a radius of it */
+                            FEA_NUM_SPIDER_MODES	/*!< Number of FEA spider modes */
+};
+
+/*!
+	\ingroup Enumerations
+*/
+/*! Enum for the element a manual (one to many) FEA connection writes. */
+enum FEA_CONN_MANUAL_ELEM { FEA_MANUAL_RBE3,	/*!< RBE3: Ref Point is the reference, the Connected Points are the independents */
+                            FEA_MANUAL_RBE2,	/*!< RBE2: Ref Point is the independent, the Connected Points are the dependents */
+                            FEA_NUM_MANUAL_ELEMS	/*!< Number of manual connection element types */
+};
+
+/*!
+	\ingroup Enumerations
+*/
+/*! Enum for how an FEA connection's CBUSH is oriented. */
+enum FEA_BUSH_ORIENT { FEA_BUSH_ORIENT_AUTO,	/*!< Global axes (CID 0) when the bush nodes coincide, otherwise a vector perpendicular to the bush */
+                       FEA_BUSH_ORIENT_GLOBAL,	/*!< Global axes (CID 0) */
+                       FEA_BUSH_ORIENT_VECTOR,	/*!< The connection's orientation vector; global axes when the bush nodes coincide */
+                       FEA_NUM_BUSH_ORIENTS	/*!< Number of CBUSH orientation modes */
+};
+
+/*!
+	\ingroup Enumerations
+*/
 /*! Enum used to indicate FEA beam element cross-section type. */
 enum FEA_CROSS_SECT_TYPE { FEA_XSEC_GENERAL = 0,	/*!< General XSec type */
                            FEA_XSEC_CIRC,	/*!< Circle XSec type */

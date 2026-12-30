@@ -1334,6 +1334,52 @@ void ScriptMgrSingleton::RegisterEnums( asIScriptEngine* se )
     r = se->RegisterEnumValue( "EXPORT_TYPE", "EXPORT_IGES_STITCH", EXPORT_IGES_STITCH );
     assert( r >= 0 );
 
+    r = se->RegisterEnum( "FEA_CONN_TYPE" );
+    assert( r >= 0 );
+    r = se->RegisterEnumValue( "FEA_CONN_TYPE", "FEA_CONN_RBE2", FEA_CONN_RBE2 );
+    assert( r >= 0 );
+    r = se->RegisterEnumValue( "FEA_CONN_TYPE", "FEA_CONN_RBE3_CBUSH_RBE3", FEA_CONN_RBE3_CBUSH_RBE3 );
+    assert( r >= 0 );
+    r = se->RegisterEnumValue( "FEA_CONN_TYPE", "FEA_CONN_RBE3", FEA_CONN_RBE3 );
+    assert( r >= 0 );
+    r = se->RegisterEnumValue( "FEA_CONN_TYPE", "FEA_CONN_CBUSH", FEA_CONN_CBUSH );
+    assert( r >= 0 );
+    r = se->RegisterEnumValue( "FEA_CONN_TYPE", "FEA_CONN_MANUAL", FEA_CONN_MANUAL );
+    assert( r >= 0 );
+    r = se->RegisterEnumValue( "FEA_CONN_TYPE", "FEA_NUM_CONN_TYPES", FEA_NUM_CONN_TYPES );
+    assert( r >= 0 );
+
+    r = se->RegisterEnum( "FEA_CONN_SPIDER_MODE" );
+    assert( r >= 0 );
+    r = se->RegisterEnumValue( "FEA_CONN_SPIDER_MODE", "FEA_SPIDER_NONE", FEA_SPIDER_NONE );
+    assert( r >= 0 );
+    r = se->RegisterEnumValue( "FEA_CONN_SPIDER_MODE", "FEA_SPIDER_RINGS", FEA_SPIDER_RINGS );
+    assert( r >= 0 );
+    r = se->RegisterEnumValue( "FEA_CONN_SPIDER_MODE", "FEA_SPIDER_RADIUS", FEA_SPIDER_RADIUS );
+    assert( r >= 0 );
+    r = se->RegisterEnumValue( "FEA_CONN_SPIDER_MODE", "FEA_NUM_SPIDER_MODES", FEA_NUM_SPIDER_MODES );
+    assert( r >= 0 );
+
+    r = se->RegisterEnum( "FEA_CONN_MANUAL_ELEM" );
+    assert( r >= 0 );
+    r = se->RegisterEnumValue( "FEA_CONN_MANUAL_ELEM", "FEA_MANUAL_RBE3", FEA_MANUAL_RBE3 );
+    assert( r >= 0 );
+    r = se->RegisterEnumValue( "FEA_CONN_MANUAL_ELEM", "FEA_MANUAL_RBE2", FEA_MANUAL_RBE2 );
+    assert( r >= 0 );
+    r = se->RegisterEnumValue( "FEA_CONN_MANUAL_ELEM", "FEA_NUM_MANUAL_ELEMS", FEA_NUM_MANUAL_ELEMS );
+    assert( r >= 0 );
+
+    r = se->RegisterEnum( "FEA_BUSH_ORIENT" );
+    assert( r >= 0 );
+    r = se->RegisterEnumValue( "FEA_BUSH_ORIENT", "FEA_BUSH_ORIENT_AUTO", FEA_BUSH_ORIENT_AUTO );
+    assert( r >= 0 );
+    r = se->RegisterEnumValue( "FEA_BUSH_ORIENT", "FEA_BUSH_ORIENT_GLOBAL", FEA_BUSH_ORIENT_GLOBAL );
+    assert( r >= 0 );
+    r = se->RegisterEnumValue( "FEA_BUSH_ORIENT", "FEA_BUSH_ORIENT_VECTOR", FEA_BUSH_ORIENT_VECTOR );
+    assert( r >= 0 );
+    r = se->RegisterEnumValue( "FEA_BUSH_ORIENT", "FEA_NUM_BUSH_ORIENTS", FEA_NUM_BUSH_ORIENTS );
+    assert( r >= 0 );
+
     r = se->RegisterEnum( "FEA_BC_MODE" );
     assert( r >= 0 );
     r = se->RegisterEnumValue( "FEA_BC_MODE", "FEA_BCM_USER", FEA_BCM_USER );
@@ -5820,6 +5866,22 @@ void ScriptMgrSingleton::RegisterAPI( asIScriptEngine* se )
     assert( r >= 0 );
 
     r = se->RegisterGlobalFunction( "string GetFeaConnectionEndStructID( const string & in connection_id )", asFUNCTION( vsp::GetFeaConnectionEndStructID ), asCALL_CDECL );
+    assert( r >= 0 );
+    r = se->RegisterGlobalFunction( "void SetFeaConnectionBushPropertyID( const string & in connection_id, const string & in property_id )", asFUNCTION( vsp::SetFeaConnectionBushPropertyID ), asCALL_CDECL );
+    assert( r >= 0 );
+    r = se->RegisterGlobalFunction( "string GetFeaConnectionBushPropertyID( const string & in connection_id )", asFUNCTION( vsp::GetFeaConnectionBushPropertyID ), asCALL_CDECL );
+    assert( r >= 0 );
+    r = se->RegisterGlobalFunction( "void AddFeaConnectionManualPoint( const string & in connection_id, const string & in fix_pt_id, const string & in struct_id, int surf_index )", asFUNCTION( vsp::AddFeaConnectionManualPoint ), asCALL_CDECL );
+    assert( r >= 0 );
+    r = se->RegisterGlobalFunction( "void DeleteFeaConnectionManualPoint( const string & in connection_id, int index )", asFUNCTION( vsp::DeleteFeaConnectionManualPoint ), asCALL_CDECL );
+    assert( r >= 0 );
+    r = se->RegisterGlobalFunction( "int NumFeaConnectionManualPoints( const string & in connection_id )", asFUNCTION( vsp::NumFeaConnectionManualPoints ), asCALL_CDECL );
+    assert( r >= 0 );
+    r = se->RegisterGlobalFunction( "string GetFeaConnectionManualFixPtID( const string & in connection_id, int index )", asFUNCTION( vsp::GetFeaConnectionManualFixPtID ), asCALL_CDECL );
+    assert( r >= 0 );
+    r = se->RegisterGlobalFunction( "string GetFeaConnectionManualStructID( const string & in connection_id, int index )", asFUNCTION( vsp::GetFeaConnectionManualStructID ), asCALL_CDECL );
+    assert( r >= 0 );
+    r = se->RegisterGlobalFunction( "int GetFeaConnectionManualSurfIndex( const string & in connection_id, int index )", asFUNCTION( vsp::GetFeaConnectionManualSurfIndex ), asCALL_CDECL );
     assert( r >= 0 );
 
 
