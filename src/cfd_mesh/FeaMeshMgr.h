@@ -60,6 +60,7 @@ struct ConnElem
     vector < long long int > m_Nodes;     // RBE2 dependents, RBE3 independents, CBUSH end B.
     vector < vec3d > m_Pnts;              // Where m_Nodes are.
     string m_DOF;                         // RBE2 CM or RBE3 Ci, as NASTRAN writes it.
+    string m_RefC = "123456";             // RBE3 REFC.
     int m_PropIndex = -1;                 // CBUSH: index into the simple property vector.
     bool m_CID0 = true;                   // CBUSH: global axes, else oriented by m_Orient.
     vec3d m_Orient;
@@ -68,6 +69,7 @@ struct ConnElem
 struct ConnBlock
 {
     string m_Name;
+    string m_Label = "Connection";        // What the deck calls the block.
     bool m_Legacy = false;                // An original RBE2 connection: its deck lines stay exactly as they were.
     vector < string > m_Notes;
     vector < ConnGrid > m_Grids;

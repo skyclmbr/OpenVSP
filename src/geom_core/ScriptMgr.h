@@ -348,6 +348,9 @@ private:
     CScriptArray* GetGeomTextureIDVec( const string & geom_id );
     CScriptArray* GetFeaTrimPartIDVec( const string & trim_id );
     CScriptArray* GetFeaAssemblyConnectionIDVec( const string & assembly_id );
+    CScriptArray* GetFeaLoadAttachIDVec( const string & assembly_id );
+    void SetFeaLoadAttachPropertyIDVec( const string & load_attach_id, CScriptArray* property_ids );
+    CScriptArray* GetFeaLoadAttachPropertyIDVec( const string & load_attach_id );
     CScriptArray* GetFitModelVarVec();
     void AddFitModelTargetPts( const string & geom_id, int surf_indx, CScriptArray* pt_arr );
     void AddFitModelTargetPtsFixedU( const string & geom_id, int surf_indx, CScriptArray* pt_arr, double u );

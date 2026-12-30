@@ -954,6 +954,31 @@ void FeaMesh::OnlyTagNodes( long long int tag, const vector < vector < int > > &
     std::merge( single.begin(), single.end(), untagged_nodes.begin(), untagged_nodes.end(), nodes.begin() );
 }
 
+int FeaMesh::ElementPropertyIndex( int j )
+{
+    if ( j < 0 || j >= (int)m_FeaElementVec.size() || !m_FeaElementVec[j] )
+    {
+        return -1;
+    }
+    FeaElement* elem = m_FeaElementVec[j];
+    bool beam = elem->GetElementType() == FeaElement::FEA_BEAM;
+    int iss = elem->GetFeaSSIndex();
+    if ( iss >= 0 )
+    {
+        if ( iss >= (int)m_SimpleSubSurfaceVec.size() )
+        {
+            return -1;
+        }
+        return beam ? m_SimpleSubSurfaceVec[iss].GetCapFeaPropertyIndex() : m_SimpleSubSurfaceVec[iss].GetFeaPropertyIndex();
+    }
+    int ipart = elem->GetFeaPartIndex();
+    if ( ipart < 0 || ipart >= (int)m_FeaPartPropertyIndexVec.size() )
+    {
+        return -1;
+    }
+    return beam ? GetChainCapPropertyIndex( ipart, elem->GetChainIndex() ) : m_FeaPartPropertyIndexVec[ipart];
+}
+
 int FeaMesh::GetChainCapPropertyIndex( int ipart, int ichain )
 {
     if ( ipart >= 0 && ipart < (int)m_FeaPartChainCapPropertyIndexVec.size() &&

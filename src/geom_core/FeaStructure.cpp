@@ -9152,6 +9152,215 @@ void FeaConnection::SetDrawObjHighlight ( bool highlight )
 //================= FeaConnection ==================//
 //////////////////////////////////////////////////////
 
+//////////////////////////////////////////////////////
+//================= FeaLoadAttach ==================//
+//////////////////////////////////////////////////////
+
+FeaLoadAttach::FeaLoadAttach()
+{
+    m_Name = "LoadAttach";
+
+    m_Region.Init( "Region", "LoadAttach", this, vsp::FEA_LOAD_SLAB_Y, vsp::FEA_LOAD_SLAB_X, vsp::FEA_NUM_LOAD_REGIONS - 1 );
+    m_Region.SetDescript( "Region around each load point from which its RBE3 takes nodes" );
+
+    m_Tol.Init( "Tol", "LoadAttach", this, 1.0, 0.0, 1.0e12 );
+    m_Tol.SetDescript( "Half thickness of the slab, or radius of the sphere, around each load point, in model units" );
+
+    m_VecX.Init( "VecX", "LoadAttach", this, 0.0, -1.0e12, 1.0e12 );
+    m_VecX.SetDescript( "X component of the slab direction vector" );
+    m_VecY.Init( "VecY", "LoadAttach", this, 1.0, -1.0e12, 1.0e12 );
+    m_VecY.SetDescript( "Y component of the slab direction vector" );
+    m_VecZ.Init( "VecZ", "LoadAttach", this, 0.0, -1.0e12, 1.0e12 );
+    m_VecZ.SetDescript( "Z component of the slab direction vector" );
+
+    m_MaxNodes.Init( "MaxNodes", "LoadAttach", this, 0, 0, 100000 );
+    m_MaxNodes.SetDescript( "Most nodes each RBE3 takes, the closest first; 0 for all of them" );
+
+    m_RefC.Init( "RefC", "LoadAttach", this, vsp::FEA_LOAD_REFC_AUTO, vsp::FEA_LOAD_REFC_AUTO, vsp::FEA_NUM_LOAD_REFCS - 1 );
+    m_RefC.SetDescript( "Reference node DOF (REFC) of each RBE3" );
+
+    m_SkipFixPtNodes.Init( "SkipFixPtNodes", "LoadAttach", this, true, false, true );
+    m_SkipFixPtNodes.SetDescript( "Leave out nodes at fixed points, which are likely connected already" );
+}
+
+xmlNodePtr FeaLoadAttach::EncodeXml( xmlNodePtr & node )
+{
+    xmlNodePtr la_node = xmlNewChild( node, nullptr, BAD_CAST "LoadAttach", nullptr );
+
+    if ( la_node )
+    {
+        ParmContainer::EncodeXml( la_node );
+
+        XmlUtil::AddStringNode( la_node, "NameFilter", m_NameFilter );
+
+        for ( size_t i = 0; i < m_Points.size(); i++ )
+        {
+            xmlNodePtr pt_node = xmlNewChild( la_node, nullptr, BAD_CAST "LoadPoint", nullptr );
+            if ( pt_node )
+            {
+                XmlUtil::AddStringNode( pt_node, "FixPtID", m_Points[i].m_FixPtID );
+                XmlUtil::AddStringNode( pt_node, "StructID", m_Points[i].m_StructID );
+                XmlUtil::AddIntNode( pt_node, "SurfIndex", m_Points[i].m_SurfIndex );
+            }
+        }
+
+        for ( size_t i = 0; i < m_PropertyIDVec.size(); i++ )
+        {
+            XmlUtil::AddStringNode( la_node, "PropertyID", m_PropertyIDVec[i] );
+        }
+    }
+
+    return la_node;
+}
+
+xmlNodePtr FeaLoadAttach::DecodeXml( xmlNodePtr & la_node )
+{
+    if ( la_node )
+    {
+        ParmContainer::DecodeXml( la_node );
+
+        m_NameFilter = XmlUtil::FindString( la_node, "NameFilter", string() );
+
+        m_Points.clear();
+        int npt = XmlUtil::GetNumNames( la_node, "LoadPoint" );
+        for ( int i = 0; i < npt; i++ )
+        {
+            xmlNodePtr pt_node = XmlUtil::GetNode( la_node, "LoadPoint", i );
+            if ( pt_node )
+            {
+                FeaConnPoint pt;
+                pt.m_FixPtID = IDMgr.RemapRefID( XmlUtil::FindString( pt_node, "FixPtID", string() ) );
+                pt.m_StructID = IDMgr.RemapRefID( XmlUtil::FindString( pt_node, "StructID", string() ) );
+                pt.m_SurfIndex = XmlUtil::FindInt( pt_node, "SurfIndex", 0 );
+                m_Points.push_back( pt );
+            }
+        }
+
+        m_PropertyIDVec.clear();
+        int nprop = XmlUtil::GetNumNames( la_node, "PropertyID" );
+        for ( int i = 0; i < nprop; i++ )
+        {
+            xmlNodePtr p_node = XmlUtil::GetNode( la_node, "PropertyID", i );
+            if ( p_node )
+            {
+                m_PropertyIDVec.push_back( IDMgr.RemapRefID( XmlUtil::ExtractString( p_node ) ) );
+            }
+        }
+    }
+
+    return la_node;
+}
+
+bool FeaLoadAttach::AddPoint( const string &fixptid, const string &structid, int surfindex )
+{
+    for ( const FeaConnPoint &pt : m_Points )
+    {
+        if ( pt.m_FixPtID == fixptid && pt.m_StructID == structid && pt.m_SurfIndex == surfindex )
+        {
+            return false;
+        }
+    }
+
+    FeaConnPoint pt;
+    pt.m_FixPtID = fixptid;
+    pt.m_StructID = structid;
+    pt.m_SurfIndex = surfindex;
+    m_Points.push_back( pt );
+    return true;
+}
+
+bool FeaLoadAttach::DelPoint( int index )
+{
+    if ( index < 0 || index >= (int)m_Points.size() )
+    {
+        return false;
+    }
+    m_Points.erase( m_Points.begin() + index );
+    return true;
+}
+
+bool FeaLoadAttach::NameMatches( const string &name, const string &filter )
+{
+    // Iterative wildcard match, remembering the last * to back up to.
+    size_t n = 0, f = 0, star = string::npos, mark = 0;
+    while ( n < name.size() )
+    {
+        if ( f < filter.size() && ( filter[f] == '?' || tolower( (unsigned char)filter[f] ) == tolower( (unsigned char)name[n] ) ) )
+        {
+            n++;
+            f++;
+        }
+        else if ( f < filter.size() && filter[f] == '*' )
+        {
+            star = f++;
+            mark = n;
+        }
+        else if ( star != string::npos )
+        {
+            f = star + 1;
+            n = ++mark;
+        }
+        else
+        {
+            return false;
+        }
+    }
+    while ( f < filter.size() && filter[f] == '*' )
+    {
+        f++;
+    }
+    return f == filter.size();
+}
+
+vector < FeaConnPoint > FeaLoadAttach::GetLoadPts( FeaAssembly* assy ) const
+{
+    vector < FeaConnPoint > pts;
+    auto add = [&]( const FeaConnPoint &p )
+    {
+        for ( const FeaConnPoint &q : pts )
+        {
+            if ( q.m_FixPtID == p.m_FixPtID && q.m_StructID == p.m_StructID && q.m_SurfIndex == p.m_SurfIndex )
+            {
+                return;
+            }
+        }
+        pts.push_back( p );
+    };
+
+    for ( const FeaConnPoint &p : m_Points )
+    {
+        add( p );
+    }
+
+    if ( assy && !m_NameFilter.empty() )
+    {
+        vector < FeaPart* > fixpts;
+        vector < string > structids;
+        assy->GetAllFixPts( fixpts, structids );
+        for ( size_t i = 0; i < fixpts.size(); i++ )
+        {
+            if ( fixpts[i] && NameMatches( fixpts[i]->GetName(), m_NameFilter ) )
+            {
+                int ncopy = fixpts[i]->NumFeaPartSurfs();
+                for ( int k = 0; k < ncopy; k++ )
+                {
+                    FeaConnPoint p;
+                    p.m_FixPtID = fixpts[i]->GetID();
+                    p.m_StructID = structids[i];
+                    p.m_SurfIndex = k;
+                    add( p );
+                }
+            }
+        }
+    }
+
+    return pts;
+}
+
+//////////////////////////////////////////////////////
+//================== FeaAssembly ===================//
+//////////////////////////////////////////////////////
+
 FeaAssembly::FeaAssembly( )
 {
     m_AssemblySettings.SetParentContainer( GetID() );
@@ -9164,6 +9373,12 @@ FeaAssembly::~FeaAssembly()
         delete m_ConnectionVec[i];
     }
     m_ConnectionVec.clear();
+
+    for ( FeaLoadAttach* la : m_LoadAttachVec )
+    {
+        delete la;
+    }
+    m_LoadAttachVec.clear();
 }
 
 void FeaAssembly::Update()
@@ -9215,6 +9430,18 @@ xmlNodePtr FeaAssembly::EncodeXml( xmlNodePtr & node )
                 conn->EncodeXml( conlist_node );
             }
         }
+
+        if ( !m_LoadAttachVec.empty() )
+        {
+            xmlNodePtr lalist_node = xmlNewChild( assy_node, nullptr, BAD_CAST "LoadAttach_List", nullptr );
+            for ( FeaLoadAttach* la : m_LoadAttachVec )
+            {
+                if ( la )
+                {
+                    la->EncodeXml( lalist_node );
+                }
+            }
+        }
     }
 
     m_AssemblySettings.EncodeXml( assy_node );
@@ -9261,6 +9488,23 @@ xmlNodePtr FeaAssembly::DecodeXml( xmlNodePtr & assy_node )
                     ReSuffixConnections();
                 }
             }
+        }
+
+        xmlNodePtr lalist_node = XmlUtil::GetNode( assy_node, "LoadAttach_List", 0 );
+        if ( lalist_node )
+        {
+            vector< xmlNodePtr > la_nodes = XmlUtil::GetNodes( lalist_node, "LoadAttach" );
+            for ( xmlNodePtr n : la_nodes )
+            {
+                if ( n )
+                {
+                    FeaLoadAttach *la = new FeaLoadAttach();
+                    la->DecodeXml( n );
+                    la->SetParentContainer( GetID() );
+                    m_LoadAttachVec.push_back( la );
+                }
+            }
+            ReSuffixLoadAttach();
         }
     }
 
@@ -9347,6 +9591,39 @@ void FeaAssembly::ReSuffixConnections()
     for ( int i = 0; i < ( int )m_ConnectionVec.size(); i++ )
     {
         m_ConnectionVec[i]->SetGroupDisplaySuffix( i );
+    }
+}
+
+FeaLoadAttach* FeaAssembly::AddLoadAttach()
+{
+    FeaLoadAttach* la = new FeaLoadAttach();
+    la->SetParentContainer( GetID() );
+    m_LoadAttachVec.push_back( la );
+    la->SetName( "LoadAttach_" + std::to_string( m_LoadAttachVec.size() - 1 ) );
+    ReSuffixLoadAttach();
+    return la;
+}
+
+bool FeaAssembly::DelLoadAttach( const string &id )
+{
+    for ( size_t i = 0; i < m_LoadAttachVec.size(); i++ )
+    {
+        if ( m_LoadAttachVec[i] && m_LoadAttachVec[i]->GetID() == id )
+        {
+            delete m_LoadAttachVec[i];
+            m_LoadAttachVec.erase( m_LoadAttachVec.begin() + i );
+            ReSuffixLoadAttach();
+            return true;
+        }
+    }
+    return false;
+}
+
+void FeaAssembly::ReSuffixLoadAttach()
+{
+    for ( int i = 0; i < ( int )m_LoadAttachVec.size(); i++ )
+    {
+        m_LoadAttachVec[i]->SetGroupDisplaySuffix( i );
     }
 }
 

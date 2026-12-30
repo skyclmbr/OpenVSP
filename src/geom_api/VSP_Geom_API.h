@@ -24409,6 +24409,542 @@ extern int GetFeaConnectionManualSurfIndex( const std::string & connection_id, i
     \ingroup FEAMesh
 */
 /*!
+    Add a load attachment to an FEA Assembly.  Each of its load points (fixed points) is tied by one RBE3 to the nodes of elements with its properties that lie within a region around the point (FEA_LOAD_REGION).  Its settings are the Parms of group "LoadAttach": Region, Tol, VecX, VecY, VecZ, MaxNodes, RefC (FEA_LOAD_REFC) and SkipFixPtNodes.
+    \forcpponly
+    \code{.cpp}
+    string pod_id = AddGeom( "POD" );
+
+    string struct_id = AddFeaStructure( pod_id );
+
+    string fix_pt = AddFeaPartByID( struct_id, FEA_FIX_POINT );
+
+    string assembly_id = AddFeaAssembly();
+
+    AddFeaStructureToAssembly( assembly_id, struct_id );
+
+    string la_id = AddFeaLoadAttach( assembly_id );
+
+    if ( GetFeaLoadAttachIDVec( assembly_id ).size() != 1 )
+    {
+        Print( "ERROR: AddFeaLoadAttach did not add a load attachment" );
+        __failure++;
+    }
+    \endcode
+    \endforcpponly
+    \beginPythonOnly
+    \code{.py}
+    pod_id = AddGeom( "POD" )
+
+    struct_id = AddFeaStructure( pod_id )
+
+    fix_pt = AddFeaPartByID( struct_id, FEA_FIX_POINT )
+
+    assembly_id = AddFeaAssembly()
+
+    AddFeaStructureToAssembly( assembly_id, struct_id )
+
+    la_id = AddFeaLoadAttach( assembly_id )
+
+    assert len( GetFeaLoadAttachIDVec( assembly_id ) ) == 1, "AddFeaLoadAttach did not add a load attachment"
+    \endcode
+    \endPythonOnly
+    \sa DeleteFeaLoadAttach, GetFeaLoadAttachIDVec, AddFeaLoadAttachPoint, SetFeaLoadAttachPropertyIDVec, FEA_LOAD_REGION
+    \param [in] assembly_id string FEA Assembly ID
+    \return string ID of the new load attachment
+*/
+
+extern std::string AddFeaLoadAttach( const std::string & assembly_id );
+
+/*!
+    \ingroup FEAMesh
+*/
+/*!
+    Delete a load attachment from an FEA Assembly.
+    \forcpponly
+    \code{.cpp}
+    string pod_id = AddGeom( "POD" );
+
+    string struct_id = AddFeaStructure( pod_id );
+
+    string fix_pt = AddFeaPartByID( struct_id, FEA_FIX_POINT );
+
+    string assembly_id = AddFeaAssembly();
+
+    AddFeaStructureToAssembly( assembly_id, struct_id );
+
+    string la_id = AddFeaLoadAttach( assembly_id );
+
+    DeleteFeaLoadAttach( assembly_id, la_id );
+
+    if ( GetFeaLoadAttachIDVec( assembly_id ).size() != 0 )
+    {
+        Print( "ERROR: DeleteFeaLoadAttach did not delete the load attachment" );
+        __failure++;
+    }
+    \endcode
+    \endforcpponly
+    \beginPythonOnly
+    \code{.py}
+    pod_id = AddGeom( "POD" )
+
+    struct_id = AddFeaStructure( pod_id )
+
+    fix_pt = AddFeaPartByID( struct_id, FEA_FIX_POINT )
+
+    assembly_id = AddFeaAssembly()
+
+    AddFeaStructureToAssembly( assembly_id, struct_id )
+
+    la_id = AddFeaLoadAttach( assembly_id )
+
+    DeleteFeaLoadAttach( assembly_id, la_id )
+
+    assert len( GetFeaLoadAttachIDVec( assembly_id ) ) == 0, "DeleteFeaLoadAttach did not delete the load attachment"
+    \endcode
+    \endPythonOnly
+    \sa AddFeaLoadAttach, GetFeaLoadAttachIDVec
+    \param [in] assembly_id string FEA Assembly ID
+    \param [in] load_attach_id string Load attachment ID
+*/
+
+extern void DeleteFeaLoadAttach( const std::string & assembly_id, const std::string & load_attach_id );
+
+/*!
+    \ingroup FEAMesh
+*/
+/*!
+    Get the IDs of an FEA Assembly's load attachments, in order.  Where a load point is in more than one, the first wins.
+    \forcpponly
+    \code{.cpp}
+    string pod_id = AddGeom( "POD" );
+
+    string struct_id = AddFeaStructure( pod_id );
+
+    string fix_pt = AddFeaPartByID( struct_id, FEA_FIX_POINT );
+
+    string assembly_id = AddFeaAssembly();
+
+    AddFeaStructureToAssembly( assembly_id, struct_id );
+
+    string la_id = AddFeaLoadAttach( assembly_id );
+
+    array< string > @la_vec = GetFeaLoadAttachIDVec( assembly_id );
+
+    if ( la_vec.size() != 1 || la_vec[0] != la_id )
+    {
+        Print( "ERROR: GetFeaLoadAttachIDVec" );
+        __failure++;
+    }
+    \endcode
+    \endforcpponly
+    \beginPythonOnly
+    \code{.py}
+    pod_id = AddGeom( "POD" )
+
+    struct_id = AddFeaStructure( pod_id )
+
+    fix_pt = AddFeaPartByID( struct_id, FEA_FIX_POINT )
+
+    assembly_id = AddFeaAssembly()
+
+    AddFeaStructureToAssembly( assembly_id, struct_id )
+
+    la_id = AddFeaLoadAttach( assembly_id )
+
+    la_vec = GetFeaLoadAttachIDVec( assembly_id )
+
+    assert len( la_vec ) == 1 and la_vec[0] == la_id, "GetFeaLoadAttachIDVec"
+    \endcode
+    \endPythonOnly
+    \sa AddFeaLoadAttach, DeleteFeaLoadAttach
+    \param [in] assembly_id string FEA Assembly ID
+    \return array<string> Load attachment IDs
+*/
+
+extern std::vector < std::string > GetFeaLoadAttachIDVec( const std::string & assembly_id );
+
+/*!
+    \ingroup FEAMesh
+*/
+/*!
+    Add a load point to a load attachment: a copy of a fixed point.  A copy can be added once.
+    \forcpponly
+    \code{.cpp}
+    string pod_id = AddGeom( "POD" );
+
+    string struct_id = AddFeaStructure( pod_id );
+
+    string fix_pt = AddFeaPartByID( struct_id, FEA_FIX_POINT );
+
+    string assembly_id = AddFeaAssembly();
+
+    AddFeaStructureToAssembly( assembly_id, struct_id );
+
+    string la_id = AddFeaLoadAttach( assembly_id );
+
+    AddFeaLoadAttachPoint( la_id, fix_pt, struct_id, 0 );
+
+    if ( NumFeaLoadAttachPoints( la_id ) != 1 )
+    {
+        Print( "ERROR: AddFeaLoadAttachPoint did not add the point" );
+        __failure++;
+    }
+    \endcode
+    \endforcpponly
+    \beginPythonOnly
+    \code{.py}
+    pod_id = AddGeom( "POD" )
+
+    struct_id = AddFeaStructure( pod_id )
+
+    fix_pt = AddFeaPartByID( struct_id, FEA_FIX_POINT )
+
+    assembly_id = AddFeaAssembly()
+
+    AddFeaStructureToAssembly( assembly_id, struct_id )
+
+    la_id = AddFeaLoadAttach( assembly_id )
+
+    AddFeaLoadAttachPoint( la_id, fix_pt, struct_id, 0 )
+
+    assert NumFeaLoadAttachPoints( la_id ) == 1, "AddFeaLoadAttachPoint did not add the point"
+    \endcode
+    \endPythonOnly
+    \sa DeleteFeaLoadAttachPoint, NumFeaLoadAttachPoints, SetFeaLoadAttachNameFilter
+    \param [in] load_attach_id string Load attachment ID
+    \param [in] fix_pt_id string Fixed point FeaPart ID
+    \param [in] struct_id string ID of the FeaStructure holding the fixed point
+    \param [in] surf_index int Which copy of the fixed point (symmetric or array copies), from 0
+*/
+
+extern void AddFeaLoadAttachPoint( const std::string & load_attach_id, const std::string & fix_pt_id, const std::string & struct_id, int surf_index );
+
+/*!
+    \ingroup FEAMesh
+*/
+/*!
+    Delete a load point added to a load attachment.
+    \forcpponly
+    \code{.cpp}
+    string pod_id = AddGeom( "POD" );
+
+    string struct_id = AddFeaStructure( pod_id );
+
+    string fix_pt = AddFeaPartByID( struct_id, FEA_FIX_POINT );
+
+    string assembly_id = AddFeaAssembly();
+
+    AddFeaStructureToAssembly( assembly_id, struct_id );
+
+    string la_id = AddFeaLoadAttach( assembly_id );
+
+    AddFeaLoadAttachPoint( la_id, fix_pt, struct_id, 0 );
+
+    DeleteFeaLoadAttachPoint( la_id, 0 );
+
+    if ( NumFeaLoadAttachPoints( la_id ) != 0 )
+    {
+        Print( "ERROR: DeleteFeaLoadAttachPoint did not delete the point" );
+        __failure++;
+    }
+    \endcode
+    \endforcpponly
+    \beginPythonOnly
+    \code{.py}
+    pod_id = AddGeom( "POD" )
+
+    struct_id = AddFeaStructure( pod_id )
+
+    fix_pt = AddFeaPartByID( struct_id, FEA_FIX_POINT )
+
+    assembly_id = AddFeaAssembly()
+
+    AddFeaStructureToAssembly( assembly_id, struct_id )
+
+    la_id = AddFeaLoadAttach( assembly_id )
+
+    AddFeaLoadAttachPoint( la_id, fix_pt, struct_id, 0 )
+
+    DeleteFeaLoadAttachPoint( la_id, 0 )
+
+    assert NumFeaLoadAttachPoints( la_id ) == 0, "DeleteFeaLoadAttachPoint did not delete the point"
+    \endcode
+    \endPythonOnly
+    \sa AddFeaLoadAttachPoint, NumFeaLoadAttachPoints
+    \param [in] load_attach_id string Load attachment ID
+    \param [in] index int Index of the added point, from 0
+*/
+
+extern void DeleteFeaLoadAttachPoint( const std::string & load_attach_id, int index );
+
+/*!
+    \ingroup FEAMesh
+*/
+/*!
+    Get the number of load points added to a load attachment, not counting those its name filter finds.
+    \forcpponly
+    \code{.cpp}
+    string pod_id = AddGeom( "POD" );
+
+    string struct_id = AddFeaStructure( pod_id );
+
+    string fix_pt = AddFeaPartByID( struct_id, FEA_FIX_POINT );
+
+    string assembly_id = AddFeaAssembly();
+
+    AddFeaStructureToAssembly( assembly_id, struct_id );
+
+    string la_id = AddFeaLoadAttach( assembly_id );
+
+    if ( NumFeaLoadAttachPoints( la_id ) != 0 )
+    {
+        Print( "ERROR: NumFeaLoadAttachPoints should start at 0" );
+        __failure++;
+    }
+    \endcode
+    \endforcpponly
+    \beginPythonOnly
+    \code{.py}
+    pod_id = AddGeom( "POD" )
+
+    struct_id = AddFeaStructure( pod_id )
+
+    fix_pt = AddFeaPartByID( struct_id, FEA_FIX_POINT )
+
+    assembly_id = AddFeaAssembly()
+
+    AddFeaStructureToAssembly( assembly_id, struct_id )
+
+    la_id = AddFeaLoadAttach( assembly_id )
+
+    assert NumFeaLoadAttachPoints( la_id ) == 0, "NumFeaLoadAttachPoints should start at 0"
+    \endcode
+    \endPythonOnly
+    \sa AddFeaLoadAttachPoint, DeleteFeaLoadAttachPoint
+    \param [in] load_attach_id string Load attachment ID
+    \return int Number of added load points
+*/
+
+extern int NumFeaLoadAttachPoints( const std::string & load_attach_id );
+
+/*!
+    \ingroup FEAMesh
+*/
+/*!
+    Set a load attachment's name filter.  Every copy of each fixed point in the assembly whose name matches it is a load point too, found again at each export, so points added later are picked up.  * matches any run of characters, ? any one, and case is ignored.  An empty filter matches nothing.
+    \forcpponly
+    \code{.cpp}
+    string pod_id = AddGeom( "POD" );
+
+    string struct_id = AddFeaStructure( pod_id );
+
+    string fix_pt = AddFeaPartByID( struct_id, FEA_FIX_POINT );
+
+    string assembly_id = AddFeaAssembly();
+
+    AddFeaStructureToAssembly( assembly_id, struct_id );
+
+    string la_id = AddFeaLoadAttach( assembly_id );
+
+    SetFeaLoadAttachNameFilter( la_id, "Wing_*" );
+
+    if ( GetFeaLoadAttachNameFilter( la_id ) != "Wing_*" )
+    {
+        Print( "ERROR: SetFeaLoadAttachNameFilter" );
+        __failure++;
+    }
+    \endcode
+    \endforcpponly
+    \beginPythonOnly
+    \code{.py}
+    pod_id = AddGeom( "POD" )
+
+    struct_id = AddFeaStructure( pod_id )
+
+    fix_pt = AddFeaPartByID( struct_id, FEA_FIX_POINT )
+
+    assembly_id = AddFeaAssembly()
+
+    AddFeaStructureToAssembly( assembly_id, struct_id )
+
+    la_id = AddFeaLoadAttach( assembly_id )
+
+    SetFeaLoadAttachNameFilter( la_id, "Wing_*" )
+
+    assert GetFeaLoadAttachNameFilter( la_id ) == "Wing_*", "SetFeaLoadAttachNameFilter"
+    \endcode
+    \endPythonOnly
+    \sa GetFeaLoadAttachNameFilter, AddFeaLoadAttachPoint
+    \param [in] load_attach_id string Load attachment ID
+    \param [in] filter string Name filter
+*/
+
+extern void SetFeaLoadAttachNameFilter( const std::string & load_attach_id, const std::string & filter );
+
+/*!
+    \ingroup FEAMesh
+*/
+/*!
+    Get a load attachment's name filter.
+    \forcpponly
+    \code{.cpp}
+    string pod_id = AddGeom( "POD" );
+
+    string struct_id = AddFeaStructure( pod_id );
+
+    string fix_pt = AddFeaPartByID( struct_id, FEA_FIX_POINT );
+
+    string assembly_id = AddFeaAssembly();
+
+    AddFeaStructureToAssembly( assembly_id, struct_id );
+
+    string la_id = AddFeaLoadAttach( assembly_id );
+
+    if ( GetFeaLoadAttachNameFilter( la_id ) != "" )
+    {
+        Print( "ERROR: GetFeaLoadAttachNameFilter should start empty" );
+        __failure++;
+    }
+    \endcode
+    \endforcpponly
+    \beginPythonOnly
+    \code{.py}
+    pod_id = AddGeom( "POD" )
+
+    struct_id = AddFeaStructure( pod_id )
+
+    fix_pt = AddFeaPartByID( struct_id, FEA_FIX_POINT )
+
+    assembly_id = AddFeaAssembly()
+
+    AddFeaStructureToAssembly( assembly_id, struct_id )
+
+    la_id = AddFeaLoadAttach( assembly_id )
+
+    assert GetFeaLoadAttachNameFilter( la_id ) == "", "GetFeaLoadAttachNameFilter should start empty"
+    \endcode
+    \endPythonOnly
+    \sa SetFeaLoadAttachNameFilter
+    \param [in] load_attach_id string Load attachment ID
+    \return string Name filter
+*/
+
+extern std::string GetFeaLoadAttachNameFilter( const std::string & load_attach_id );
+
+/*!
+    \ingroup FEAMesh
+*/
+/*!
+    Set the properties whose elements' nodes a load attachment's RBE3s take.  Shell and beam properties both count; any other ID is refused.
+    \forcpponly
+    \code{.cpp}
+    string pod_id = AddGeom( "POD" );
+
+    string struct_id = AddFeaStructure( pod_id );
+
+    string fix_pt = AddFeaPartByID( struct_id, FEA_FIX_POINT );
+
+    string assembly_id = AddFeaAssembly();
+
+    AddFeaStructureToAssembly( assembly_id, struct_id );
+
+    string la_id = AddFeaLoadAttach( assembly_id );
+
+    string prop_id = AddFeaProperty( FEA_SHELL );
+
+    array< string > props = { prop_id };
+
+    SetFeaLoadAttachPropertyIDVec( la_id, props );
+
+    if ( GetFeaLoadAttachPropertyIDVec( la_id ).size() != 1 )
+    {
+        Print( "ERROR: SetFeaLoadAttachPropertyIDVec" );
+        __failure++;
+    }
+    \endcode
+    \endforcpponly
+    \beginPythonOnly
+    \code{.py}
+    pod_id = AddGeom( "POD" )
+
+    struct_id = AddFeaStructure( pod_id )
+
+    fix_pt = AddFeaPartByID( struct_id, FEA_FIX_POINT )
+
+    assembly_id = AddFeaAssembly()
+
+    AddFeaStructureToAssembly( assembly_id, struct_id )
+
+    la_id = AddFeaLoadAttach( assembly_id )
+
+    prop_id = AddFeaProperty( FEA_SHELL )
+
+    SetFeaLoadAttachPropertyIDVec( la_id, [ prop_id ] )
+
+    assert len( GetFeaLoadAttachPropertyIDVec( la_id ) ) == 1, "SetFeaLoadAttachPropertyIDVec"
+    \endcode
+    \endPythonOnly
+    \sa GetFeaLoadAttachPropertyIDVec, AddFeaProperty
+    \param [in] load_attach_id string Load attachment ID
+    \param [in] property_ids array<string> FEA_SHELL or FEA_BEAM property IDs
+*/
+
+extern void SetFeaLoadAttachPropertyIDVec( const std::string & load_attach_id, const std::vector < std::string > & property_ids );
+
+/*!
+    \ingroup FEAMesh
+*/
+/*!
+    Get the properties whose elements' nodes a load attachment's RBE3s take.
+    \forcpponly
+    \code{.cpp}
+    string pod_id = AddGeom( "POD" );
+
+    string struct_id = AddFeaStructure( pod_id );
+
+    string fix_pt = AddFeaPartByID( struct_id, FEA_FIX_POINT );
+
+    string assembly_id = AddFeaAssembly();
+
+    AddFeaStructureToAssembly( assembly_id, struct_id );
+
+    string la_id = AddFeaLoadAttach( assembly_id );
+
+    if ( GetFeaLoadAttachPropertyIDVec( la_id ).size() != 0 )
+    {
+        Print( "ERROR: GetFeaLoadAttachPropertyIDVec should start empty" );
+        __failure++;
+    }
+    \endcode
+    \endforcpponly
+    \beginPythonOnly
+    \code{.py}
+    pod_id = AddGeom( "POD" )
+
+    struct_id = AddFeaStructure( pod_id )
+
+    fix_pt = AddFeaPartByID( struct_id, FEA_FIX_POINT )
+
+    assembly_id = AddFeaAssembly()
+
+    AddFeaStructureToAssembly( assembly_id, struct_id )
+
+    la_id = AddFeaLoadAttach( assembly_id )
+
+    assert len( GetFeaLoadAttachPropertyIDVec( la_id ) ) == 0, "GetFeaLoadAttachPropertyIDVec should start empty"
+    \endcode
+    \endPythonOnly
+    \sa SetFeaLoadAttachPropertyIDVec
+    \param [in] load_attach_id string Load attachment ID
+    \return array<string> Property IDs
+*/
+
+extern std::vector < std::string > GetFeaLoadAttachPropertyIDVec( const std::string & load_attach_id );
+
+/*!
+    \ingroup FEAMesh
+*/
+/*!
     Mesh and write out an FEA Assembly.  Any Structure in the assembly that has not been meshed yet
     is meshed first.
     \forcpponly

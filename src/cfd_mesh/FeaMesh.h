@@ -217,6 +217,9 @@ public:
     // The beam property index of chain ichain of part ipart.
     int GetChainCapPropertyIndex( int ipart, int ichain );
 
+    // The property index element j is written with, as the NASTRAN writer picks it, or -1.
+    int ElementPropertyIndex( int j );
+
     unsigned long long int m_NumNodes;
     unsigned long long int m_NumEls;
     unsigned long long int m_NumTris;

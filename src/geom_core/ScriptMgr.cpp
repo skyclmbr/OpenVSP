@@ -1389,6 +1389,36 @@ void ScriptMgrSingleton::RegisterEnums( asIScriptEngine* se )
     r = se->RegisterEnumValue( "FEA_HARDPT_SIZE_MODE", "FEA_NUM_HARDPT_SIZE_MODES", FEA_NUM_HARDPT_SIZE_MODES );
     assert( r >= 0 );
 
+    r = se->RegisterEnum( "FEA_LOAD_REGION" );
+    assert( r >= 0 );
+    r = se->RegisterEnumValue( "FEA_LOAD_REGION", "FEA_LOAD_SLAB_X", FEA_LOAD_SLAB_X );
+    assert( r >= 0 );
+    r = se->RegisterEnumValue( "FEA_LOAD_REGION", "FEA_LOAD_SLAB_Y", FEA_LOAD_SLAB_Y );
+    assert( r >= 0 );
+    r = se->RegisterEnumValue( "FEA_LOAD_REGION", "FEA_LOAD_SLAB_Z", FEA_LOAD_SLAB_Z );
+    assert( r >= 0 );
+    r = se->RegisterEnumValue( "FEA_LOAD_REGION", "FEA_LOAD_SLAB_VECTOR", FEA_LOAD_SLAB_VECTOR );
+    assert( r >= 0 );
+    r = se->RegisterEnumValue( "FEA_LOAD_REGION", "FEA_LOAD_SLAB_PARENT_U", FEA_LOAD_SLAB_PARENT_U );
+    assert( r >= 0 );
+    r = se->RegisterEnumValue( "FEA_LOAD_REGION", "FEA_LOAD_SLAB_PARENT_W", FEA_LOAD_SLAB_PARENT_W );
+    assert( r >= 0 );
+    r = se->RegisterEnumValue( "FEA_LOAD_REGION", "FEA_LOAD_SPHERE", FEA_LOAD_SPHERE );
+    assert( r >= 0 );
+    r = se->RegisterEnumValue( "FEA_LOAD_REGION", "FEA_NUM_LOAD_REGIONS", FEA_NUM_LOAD_REGIONS );
+    assert( r >= 0 );
+
+    r = se->RegisterEnum( "FEA_LOAD_REFC" );
+    assert( r >= 0 );
+    r = se->RegisterEnumValue( "FEA_LOAD_REFC", "FEA_LOAD_REFC_AUTO", FEA_LOAD_REFC_AUTO );
+    assert( r >= 0 );
+    r = se->RegisterEnumValue( "FEA_LOAD_REFC", "FEA_LOAD_REFC_123", FEA_LOAD_REFC_123 );
+    assert( r >= 0 );
+    r = se->RegisterEnumValue( "FEA_LOAD_REFC", "FEA_LOAD_REFC_123456", FEA_LOAD_REFC_123456 );
+    assert( r >= 0 );
+    r = se->RegisterEnumValue( "FEA_LOAD_REFC", "FEA_NUM_LOAD_REFCS", FEA_NUM_LOAD_REFCS );
+    assert( r >= 0 );
+
     r = se->RegisterEnum( "FEA_BC_MODE" );
     assert( r >= 0 );
     r = se->RegisterEnumValue( "FEA_BC_MODE", "FEA_BCM_USER", FEA_BCM_USER );
@@ -5886,6 +5916,26 @@ void ScriptMgrSingleton::RegisterAPI( asIScriptEngine* se )
     assert( r >= 0 );
     r = se->RegisterGlobalFunction( "void AddFeaConnectionManualPoint( const string & in connection_id, const string & in fix_pt_id, const string & in struct_id, int surf_index )", asFUNCTION( vsp::AddFeaConnectionManualPoint ), asCALL_CDECL );
     assert( r >= 0 );
+    r = se->RegisterGlobalFunction( "string AddFeaLoadAttach( const string & in assembly_id )", asFUNCTION( vsp::AddFeaLoadAttach ), asCALL_CDECL );
+    assert( r >= 0 );
+    r = se->RegisterGlobalFunction( "void DeleteFeaLoadAttach( const string & in assembly_id, const string & in load_attach_id )", asFUNCTION( vsp::DeleteFeaLoadAttach ), asCALL_CDECL );
+    assert( r >= 0 );
+    r = se->RegisterGlobalFunction( "array<string>@+ GetFeaLoadAttachIDVec( const string & in assembly_id )", asMETHOD( ScriptMgrSingleton, GetFeaLoadAttachIDVec ), asCALL_THISCALL_ASGLOBAL, &ScriptMgr );
+    assert( r >= 0 );
+    r = se->RegisterGlobalFunction( "void AddFeaLoadAttachPoint( const string & in load_attach_id, const string & in fix_pt_id, const string & in struct_id, int surf_index )", asFUNCTION( vsp::AddFeaLoadAttachPoint ), asCALL_CDECL );
+    assert( r >= 0 );
+    r = se->RegisterGlobalFunction( "void DeleteFeaLoadAttachPoint( const string & in load_attach_id, int index )", asFUNCTION( vsp::DeleteFeaLoadAttachPoint ), asCALL_CDECL );
+    assert( r >= 0 );
+    r = se->RegisterGlobalFunction( "int NumFeaLoadAttachPoints( const string & in load_attach_id )", asFUNCTION( vsp::NumFeaLoadAttachPoints ), asCALL_CDECL );
+    assert( r >= 0 );
+    r = se->RegisterGlobalFunction( "void SetFeaLoadAttachNameFilter( const string & in load_attach_id, const string & in filter )", asFUNCTION( vsp::SetFeaLoadAttachNameFilter ), asCALL_CDECL );
+    assert( r >= 0 );
+    r = se->RegisterGlobalFunction( "string GetFeaLoadAttachNameFilter( const string & in load_attach_id )", asFUNCTION( vsp::GetFeaLoadAttachNameFilter ), asCALL_CDECL );
+    assert( r >= 0 );
+    r = se->RegisterGlobalFunction( "void SetFeaLoadAttachPropertyIDVec( const string & in load_attach_id, array<string>@+ property_ids )", asMETHOD( ScriptMgrSingleton, SetFeaLoadAttachPropertyIDVec ), asCALL_THISCALL_ASGLOBAL, &ScriptMgr );
+    assert( r >= 0 );
+    r = se->RegisterGlobalFunction( "array<string>@+ GetFeaLoadAttachPropertyIDVec( const string & in load_attach_id )", asMETHOD( ScriptMgrSingleton, GetFeaLoadAttachPropertyIDVec ), asCALL_THISCALL_ASGLOBAL, &ScriptMgr );
+    assert( r >= 0 );
     r = se->RegisterGlobalFunction( "void DeleteFeaConnectionManualPoint( const string & in connection_id, int index )", asFUNCTION( vsp::DeleteFeaConnectionManualPoint ), asCALL_CDECL );
     assert( r >= 0 );
     r = se->RegisterGlobalFunction( "int NumFeaConnectionManualPoints( const string & in connection_id )", asFUNCTION( vsp::NumFeaConnectionManualPoints ), asCALL_CDECL );
@@ -9352,6 +9402,25 @@ CScriptArray* ScriptMgrSingleton::GetFeaTrimPartIDVec( const string & trim_id )
 CScriptArray* ScriptMgrSingleton::GetFeaAssemblyConnectionIDVec( const string & assembly_id )
 {
     m_ProxyStringArray = vsp::GetFeaAssemblyConnectionIDVec( assembly_id );
+    return GetProxyStringArray();
+}
+
+CScriptArray* ScriptMgrSingleton::GetFeaLoadAttachIDVec( const string & assembly_id )
+{
+    m_ProxyStringArray = vsp::GetFeaLoadAttachIDVec( assembly_id );
+    return GetProxyStringArray();
+}
+
+void ScriptMgrSingleton::SetFeaLoadAttachPropertyIDVec( const string & load_attach_id, CScriptArray* property_ids )
+{
+    vector < string > ids;
+    FillSTLVector( property_ids, ids );
+    vsp::SetFeaLoadAttachPropertyIDVec( load_attach_id, ids );
+}
+
+CScriptArray* ScriptMgrSingleton::GetFeaLoadAttachPropertyIDVec( const string & load_attach_id )
+{
+    m_ProxyStringArray = vsp::GetFeaLoadAttachPropertyIDVec( load_attach_id );
     return GetProxyStringArray();
 }
 

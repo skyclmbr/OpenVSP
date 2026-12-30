@@ -8826,6 +8826,195 @@ int GetFeaConnectionManualSurfIndex( const std::string & connection_id, int inde
     return pt->m_SurfIndex;
 }
 
+//==== Look up a load attachment by ID, reporting through the named caller ====//
+FeaLoadAttach* FindFeaLoadAttach( const std::string & load_attach_id, const std::string & caller )
+{
+    FeaLoadAttach* la = dynamic_cast < FeaLoadAttach* > ( ParmMgr.FindParmContainer( load_attach_id ) );
+    if ( !la )
+    {
+        ErrorMgr.AddError( VSP_INVALID_ID, caller + "::Can't Find FEA Load Attachment " + load_attach_id );
+    }
+    return la;
+}
+
+std::string AddFeaLoadAttach( const std::string & assembly_id )
+{
+    FeaAssembly* assy = FindFeaAssembly( assembly_id, "AddFeaLoadAttach" );
+    if ( !assy )
+    {
+        return std::string();
+    }
+
+    FeaLoadAttach* la = assy->AddLoadAttach();
+    ErrorMgr.NoError();
+    return la->GetID();
+}
+
+void DeleteFeaLoadAttach( const std::string & assembly_id, const std::string & load_attach_id )
+{
+    FeaAssembly* assy = FindFeaAssembly( assembly_id, "DeleteFeaLoadAttach" );
+    if ( !assy )
+    {
+        return;
+    }
+
+    if ( !assy->DelLoadAttach( load_attach_id ) )
+    {
+        ErrorMgr.AddError( VSP_INVALID_ID, "DeleteFeaLoadAttach::Can't Find FEA Load Attachment " + load_attach_id + " in the assembly" );
+        return;
+    }
+    ErrorMgr.NoError();
+}
+
+std::vector < std::string > GetFeaLoadAttachIDVec( const std::string & assembly_id )
+{
+    std::vector < std::string > ret_vec;
+
+    FeaAssembly* assy = FindFeaAssembly( assembly_id, "GetFeaLoadAttachIDVec" );
+    if ( !assy )
+    {
+        return ret_vec;
+    }
+
+    for ( FeaLoadAttach* la : assy->m_LoadAttachVec )
+    {
+        if ( la )
+        {
+            ret_vec.push_back( la->GetID() );
+        }
+    }
+
+    ErrorMgr.NoError();
+    return ret_vec;
+}
+
+void AddFeaLoadAttachPoint( const std::string & load_attach_id, const std::string & fix_pt_id, const std::string & struct_id, int surf_index )
+{
+    FeaLoadAttach* la = FindFeaLoadAttach( load_attach_id, "AddFeaLoadAttachPoint" );
+    if ( !la )
+    {
+        return;
+    }
+
+    if ( !FeaStructHoldsFixPoint( fix_pt_id, struct_id, "AddFeaLoadAttachPoint" ) )
+    {
+        return;
+    }
+
+    if ( surf_index < 0 )
+    {
+        ErrorMgr.AddError( VSP_INDEX_OUT_RANGE, "AddFeaLoadAttachPoint::Fixed point copy index " + std::to_string( surf_index ) + " is negative" );
+        return;
+    }
+
+    if ( !la->AddPoint( fix_pt_id, struct_id, surf_index ) )
+    {
+        ErrorMgr.AddError( VSP_INVALID_INPUT_VAL, "AddFeaLoadAttachPoint::" + fix_pt_id + " copy " + std::to_string( surf_index ) + " is already a load point" );
+        return;
+    }
+
+    ErrorMgr.NoError();
+}
+
+void DeleteFeaLoadAttachPoint( const std::string & load_attach_id, int index )
+{
+    FeaLoadAttach* la = FindFeaLoadAttach( load_attach_id, "DeleteFeaLoadAttachPoint" );
+    if ( !la )
+    {
+        return;
+    }
+
+    if ( !la->DelPoint( index ) )
+    {
+        ErrorMgr.AddError( VSP_INDEX_OUT_RANGE, "DeleteFeaLoadAttachPoint::Index " + std::to_string( index ) + " out of range" );
+        return;
+    }
+
+    ErrorMgr.NoError();
+}
+
+int NumFeaLoadAttachPoints( const std::string & load_attach_id )
+{
+    FeaLoadAttach* la = FindFeaLoadAttach( load_attach_id, "NumFeaLoadAttachPoints" );
+    if ( !la )
+    {
+        return 0;
+    }
+
+    ErrorMgr.NoError();
+    return (int)la->m_Points.size();
+}
+
+void SetFeaLoadAttachNameFilter( const std::string & load_attach_id, const std::string & filter )
+{
+    FeaLoadAttach* la = FindFeaLoadAttach( load_attach_id, "SetFeaLoadAttachNameFilter" );
+    if ( !la )
+    {
+        return;
+    }
+
+    la->m_NameFilter = filter;
+    ErrorMgr.NoError();
+}
+
+std::string GetFeaLoadAttachNameFilter( const std::string & load_attach_id )
+{
+    FeaLoadAttach* la = FindFeaLoadAttach( load_attach_id, "GetFeaLoadAttachNameFilter" );
+    if ( !la )
+    {
+        return std::string();
+    }
+
+    ErrorMgr.NoError();
+    return la->m_NameFilter;
+}
+
+void SetFeaLoadAttachPropertyIDVec( const std::string & load_attach_id, const std::vector < std::string > & property_ids )
+{
+    FeaLoadAttach* la = FindFeaLoadAttach( load_attach_id, "SetFeaLoadAttachPropertyIDVec" );
+    if ( !la )
+    {
+        return;
+    }
+
+    for ( const string &pid : property_ids )
+    {
+        FeaProperty* prop = StructureMgr.GetFeaProperty( pid );
+        if ( !prop )
+        {
+            ErrorMgr.AddError( VSP_INVALID_ID, "SetFeaLoadAttachPropertyIDVec::Can't Find FEA Property " + pid );
+            return;
+        }
+        if ( prop->m_FeaPropertyType() != vsp::FEA_SHELL && prop->m_FeaPropertyType() != vsp::FEA_BEAM )
+        {
+            ErrorMgr.AddError( VSP_INVALID_TYPE, "SetFeaLoadAttachPropertyIDVec::FEA Property " + pid + " is not a shell or beam property" );
+            return;
+        }
+    }
+
+    la->m_PropertyIDVec.clear();
+    for ( const string &pid : property_ids )
+    {
+        if ( !vector_contains_val( la->m_PropertyIDVec, pid ) )
+        {
+            la->m_PropertyIDVec.push_back( pid );
+        }
+    }
+    ErrorMgr.NoError();
+}
+
+std::vector < std::string > GetFeaLoadAttachPropertyIDVec( const std::string & load_attach_id )
+{
+    FeaLoadAttach* la = FindFeaLoadAttach( load_attach_id, "GetFeaLoadAttachPropertyIDVec" );
+    if ( !la )
+    {
+        return std::vector < std::string >();
+    }
+
+    ErrorMgr.NoError();
+    return la->m_PropertyIDVec;
+}
+
 std::string GetFeaAssemblyFileName( const std::string & assembly_id, int file_type )
 {
     FeaAssembly* assy = FindFeaAssembly( assembly_id, "GetFeaAssemblyFileName" );

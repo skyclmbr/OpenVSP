@@ -1539,3 +1539,111 @@ void APITestSuite::TestFEABeamMidNodeSPC()
     // Every GRID is constrained, once.
     TEST_ASSERT( spc.size() == grids.size() );
 }
+
+// Load attachment rules: one RBE3 from each load point to the nodes of its properties within a slab.
+void APITestSuite::TestFEALoadAttach()
+{
+    printf( "APITestSuite::TestFEALoadAttach()\n" );
+
+    vsp::VSPCheckSetup();
+    vsp::VSPRenew();
+
+    string pod_id = vsp::AddGeom( "POD" );
+    string struct_id = vsp::AddFeaStructure( pod_id );
+    string slice_prop = vsp::AddFeaProperty( vsp::FEA_SHELL );
+    for ( int i = 0; i < 3; i++ )
+    {
+        string s = vsp::AddFeaPartByID( struct_id, vsp::FEA_SLICE );
+        vsp::SetParmVal( vsp::FindParm( s, "RelCenterLocation", "FeaPart" ), 0.3 + 0.2 * i );
+        vsp::SetFeaPartPropertyID( s, slice_prop );
+    }
+
+    // Three load points off the body, one by each slice, and one more by nothing.
+    vector < string > pts;
+    for ( int i = 0; i < 4; i++ )
+    {
+        string f = vsp::AddFeaPartByID( struct_id, vsp::FEA_FIX_POINT );
+        vsp::SetFeaPartName( f, i < 3 ? "Wing_0_S000" + std::to_string( i + 1 ) : "Tail_S0001" );
+        vsp::SetParmVal( vsp::FindParm( f, "FixedPointType", "FeaFixPoint" ), vsp::FEA_FIX_PT_GLOBAL_XYZ );
+        vsp::SetParmVal( vsp::FindParm( f, "AbsX", "FeaFixPoint" ), i < 3 ? 3.0 + 2.0 * i : 9.0 );
+        pts.push_back( f );
+    }
+    vsp::Update();
+
+    vsp::SetParmVal( vsp::FindParm( struct_id, "LegacySpiderBlocks", "StructSettings" ), 0 );
+    vsp::SetFeaMeshVal( pod_id, 0, vsp::CFD_MAX_EDGE_LEN, 0.4 );
+    vsp::SetFeaMeshVal( pod_id, 0, vsp::CFD_MIN_EDGE_LEN, 0.2 );
+
+    string assy = vsp::AddFeaAssembly();
+    vsp::AddFeaStructureToAssembly( assy, struct_id );
+
+    string la = vsp::AddFeaLoadAttach( assy );
+    vsp::SetFeaLoadAttachNameFilter( la, "wing_*" );     // Case is ignored.
+    vsp::SetFeaLoadAttachPropertyIDVec( la, { slice_prop } );
+    vsp::SetParmVal( vsp::FindParm( la, "Region", "LoadAttach" ), vsp::FEA_LOAD_SLAB_X );
+    vsp::SetParmVal( vsp::FindParm( la, "Tol", "LoadAttach" ), 0.3 );
+
+    // A bush property is refused.
+    vsp::SetFeaLoadAttachPropertyIDVec( la, { vsp::AddFeaProperty( vsp::FEA_BUSH ) } );
+    TEST_ASSERT( vsp::ErrorMgr.PopErrorAndPrint( stdout ) );
+    TEST_ASSERT( vsp::GetFeaLoadAttachPropertyIDVec( la ).size() == 1 );
+
+    // A second rule that repeats the first point loses it; the off point finds nothing.
+    string la2 = vsp::AddFeaLoadAttach( assy );
+    vsp::AddFeaLoadAttachPoint( la2, pts[0], struct_id, 0 );
+    vsp::AddFeaLoadAttachPoint( la2, pts[3], struct_id, 0 );
+    vsp::AddFeaLoadAttachPoint( la2, pts[3], struct_id, 0 );
+    TEST_ASSERT( vsp::ErrorMgr.PopErrorAndPrint( stdout ) );
+    TEST_ASSERT( vsp::NumFeaLoadAttachPoints( la2 ) == 2 );
+    vsp::SetFeaLoadAttachPropertyIDVec( la2, { slice_prop } );
+    vsp::SetParmVal( vsp::FindParm( la2, "Region", "LoadAttach" ), vsp::FEA_LOAD_SPHERE );
+    TEST_ASSERT( vsp::GetFeaLoadAttachIDVec( assy ).size() == 2 );
+
+    vsp::SetFeaAssemblyFileName( assy, vsp::FEA_NASTRAN_FILE_NAME, "apitest_FEALoadAttach.dat" );
+    vsp::SetFeaAssemblyFileName( assy, vsp::FEA_CALCULIX_FILE_NAME, "apitest_FEALoadAttach.inp" );
+    vsp::ComputeFeaAssemblyMesh( assy );
+    TEST_ASSERT( !vsp::ErrorMgr.PopErrorAndPrint( stdout ) );
+
+    auto rbe3 = ReadNastranCards( "apitest_FEALoadAttach.bdf", "RBE3" );
+    TEST_ASSERT( rbe3.size() == 3 );
+    for ( const auto &c : rbe3 )
+    {
+        TEST_ASSERT( c.size() > 8 && c[4] == "123456" && c[6] == "123" );
+    }
+    TEST_ASSERT( CountLinesStartingWith( "apitest_FEALoadAttach.bdf", "$ Load attachment" ) == 2 );
+    TEST_ASSERT( CountLinesStartingWith( "apitest_FEALoadAttach.bdf", "$   Warning: load attachment" ) == 2 );
+    TEST_ASSERT( CountLinesStartingWith( "apitest_FEALoadAttach.inp", "** LOAD ATTACHMENT" ) == 2 );
+
+    // Translations only, and at most 5 nodes each.
+    vsp::SetParmVal( vsp::FindParm( la, "RefC", "LoadAttach" ), vsp::FEA_LOAD_REFC_123 );
+    vsp::SetParmVal( vsp::FindParm( la, "MaxNodes", "LoadAttach" ), 5 );
+    vsp::ComputeFeaAssemblyMesh( assy );
+    TEST_ASSERT( !vsp::ErrorMgr.PopErrorAndPrint( stdout ) );
+    rbe3 = ReadNastranCards( "apitest_FEALoadAttach.bdf", "RBE3" );
+    TEST_ASSERT( rbe3.size() == 3 );
+    for ( const auto &c : rbe3 )
+    {
+        TEST_ASSERT( c.size() == 12 && c[4] == "123" );
+    }
+
+    // Saved and read back.
+    vsp::WriteVSPFile( "apitest_FEALoadAttach.vsp3", vsp::SET_ALL );
+    vsp::VSPRenew();
+    vsp::ReadVSPFile( "apitest_FEALoadAttach.vsp3" );
+    vector < string > assys = vsp::GetFeaAssemblyIDVec();
+    TEST_ASSERT( assys.size() == 1 );
+    if ( assys.size() == 1 )
+    {
+        vector < string > las = vsp::GetFeaLoadAttachIDVec( assys[0] );
+        TEST_ASSERT( las.size() == 2 );
+        if ( las.size() == 2 )
+        {
+            TEST_ASSERT( vsp::GetFeaLoadAttachNameFilter( las[0] ) == "wing_*" );
+            TEST_ASSERT( vsp::GetFeaLoadAttachPropertyIDVec( las[0] ).size() == 1 );
+            TEST_ASSERT( vsp::NumFeaLoadAttachPoints( las[1] ) == 2 );
+            TEST_ASSERT( vsp::GetParmVal( vsp::FindParm( las[0], "MaxNodes", "LoadAttach" ) ) == 5 );
+            vsp::DeleteFeaLoadAttach( assys[0], las[1] );
+            TEST_ASSERT( vsp::GetFeaLoadAttachIDVec( assys[0] ).size() == 1 );
+        }
+    }
+}

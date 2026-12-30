@@ -8,6 +8,7 @@
 //////////////////////////////////////////////////////////////////////
 
 #include "FeaMeshMgr.h"
+#include <algorithm>
 #include "SubSurfaceMgr.h"
 #include "StructureMgr.h"
 #include "main.h"
@@ -4763,6 +4764,91 @@ namespace
         return true;
     }
 
+    // The direction of the line the points lie closest to: from the first to the farthest from it.
+    vec3d LineDirection( const vector < vec3d > &pnts )
+    {
+        vec3d axis;
+        double dfar = 0;
+        for ( size_t i = 1; i < pnts.size(); i++ )
+        {
+            double d = dist( pnts[i], pnts[0] );
+            if ( d > dfar )
+            {
+                dfar = d;
+                axis = pnts[i] - pnts[0];
+            }
+        }
+        if ( dfar > 0 )
+        {
+            axis.normalize();
+        }
+        return axis;
+    }
+
+    // True when every point is on the same side of a plane through p, facing their centroid.
+    bool OneSided( const vector < vec3d > &pnts, const vec3d &p )
+    {
+        if ( pnts.empty() )
+        {
+            return false;
+        }
+        vec3d c;
+        double rmax = 0;
+        for ( const vec3d &q : pnts )
+        {
+            c = c + q;
+            rmax = std::max( rmax, dist( q, p ) );
+        }
+        c = c / (double)pnts.size();
+        vec3d v = c - p;
+        if ( v.mag() <= 1.0e-6 * rmax )
+        {
+            return false;
+        }
+        for ( const vec3d &q : pnts )
+        {
+            if ( dot( q - p, v ) <= 0 )
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // A fixed point's parent surface U or W direction at the point, or a zero vector.  For a point not on its
+    // parent surface, the direction at the surface point nearest it.  pnt is in model units.
+    vec3d ParentSurfDir( FeaFixPoint* fxpt, int isurf, const vec3d &pnt, bool udir )
+    {
+        if ( !fxpt )
+        {
+            return vec3d();
+        }
+        vec3d uvec, wvec, nvec;
+        if ( fxpt->GetParentSurfFrame( isurf, uvec, wvec, nvec ) )
+        {
+            return udir ? uvec : wvec;
+        }
+
+        FeaPart* parent = StructureMgr.GetFeaPart( fxpt->m_ParentFeaPartID );
+        if ( !parent )
+        {
+            return vec3d();
+        }
+        vector < VspSurf > surfs = parent->GetFeaPartSurfVec();
+        if ( isurf < 0 || isurf >= (int)surfs.size() )
+        {
+            isurf = 0;
+        }
+        if ( surfs.empty() )
+        {
+            return vec3d();
+        }
+        double u, w;
+        surfs[ isurf ].FindNearest01( u, w, pnt );
+        vec3d d = udir ? surfs[ isurf ].CompTanU01( u, w ) : surfs[ isurf ].CompTanW01( u, w );
+        return d;
+    }
+
     bool HasRotation( const string &dof )
     {
         return dof.find_first_of( "456" ) != string::npos;
@@ -5146,6 +5232,284 @@ void FeaMeshMgrSingleton::BuildConnectionPlan( FeaAssembly* fea_assembly, long l
         }
     }
 
+    // Load attachments: one RBE3 from each load point to the nodes of its rule's properties around it.
+    if ( !fea_assembly->m_LoadAttachVec.empty() )
+    {
+        // Nodes a connection already makes dependent.
+        std::set < long long int > conn_deps;
+        for ( const ConnBlock &block : m_ConnPlan )
+        {
+            for ( const ConnElem &e : block.m_Elems )
+            {
+                if ( e.m_Type == ConnElem::RBE2 )
+                {
+                    conn_deps.insert( e.m_Nodes.begin(), e.m_Nodes.end() );
+                }
+                else if ( e.m_Type == ConnElem::RBE3 )
+                {
+                    conn_deps.insert( e.m_Ref );
+                }
+            }
+        }
+        for ( const auto &p : pending_rbe2 )
+        {
+            conn_deps.insert( p.second.m_Nodes.begin(), p.second.m_Nodes.end() );
+        }
+
+        std::set < long long int > attached;           // Load point gridpoints already given an RBE3.
+        std::map < long long int, int > node_use;       // How many load points take each node.
+        vector < std::pair < int, int > > made;         // Block and element of each load RBE3, for the shared node check.
+
+        for ( FeaLoadAttach* la : fea_assembly->m_LoadAttachVec )
+        {
+            if ( !la )
+            {
+                continue;
+            }
+
+            int iblock = (int)m_ConnPlan.size();
+            m_ConnPlan.emplace_back();
+            m_ConnPlan[ iblock ].m_Name = la->GetName();
+            m_ConnPlan[ iblock ].m_Label = "Load attachment";
+
+            // The node pool: every exported node of an element with one of the rule's properties.
+            vector < int > props;
+            for ( const string &pid : la->m_PropertyIDVec )
+            {
+                for ( size_t i = 0; i < m_SimplePropertyVec.size(); i++ )
+                {
+                    if ( m_SimplePropertyVec[i].m_ID == pid )
+                    {
+                        props.push_back( (int)i );
+                    }
+                }
+            }
+            if ( props.empty() )
+            {
+                warn( iblock, "Warning: load attachment " + la->GetName() + " has no properties to attach to.  Not written." );
+                continue;
+            }
+
+            vector < long long int > pool_ids;
+            vector < vec3d > pool_pnts;
+            std::set < long long int > in_pool;
+            for ( const string &sid : fea_assembly->m_StructIDVec )
+            {
+                FeaMesh* mesh = GetMeshPtr( sid );
+                if ( !mesh )
+                {
+                    continue;
+                }
+                const MeshAdjacency &adj = adj_of( mesh );
+                unsigned long long int noffset = mesh->m_StructSettings.m_NodeOffset;
+                for ( size_t j = 0; j < mesh->m_FeaElementVec.size(); j++ )
+                {
+                    FeaElement* elem = mesh->m_FeaElementVec[j];
+                    if ( !elem || elem->GetElementType() == FeaElement::FEA_POINT_MASS ||
+                         !vector_contains_val( props, mesh->ElementPropertyIndex( (int)j ) ) )
+                    {
+                        continue;
+                    }
+                    vector < FeaNode* > nodes = elem->m_Corners;
+                    if ( elem->GetElementType() != FeaElement::FEA_BEAM )
+                    {
+                        nodes.insert( nodes.end(), elem->m_Mids.begin(), elem->m_Mids.end() );
+                    }
+                    for ( FeaNode* n : nodes )
+                    {
+                        if ( !n || ( la->m_SkipFixPtNodes() && adj.m_FixPtNodes.count( n->m_Index ) ) )
+                        {
+                            continue;
+                        }
+                        long long int id = n->m_Index + noffset;
+                        if ( in_pool.insert( id ).second )
+                        {
+                            pool_ids.push_back( id );
+                            pool_pnts.push_back( n->m_Pnt );
+                        }
+                    }
+                }
+            }
+
+            vector < FeaConnPoint > pts = la->GetLoadPts( fea_assembly );
+            if ( pts.empty() )
+            {
+                warn( iblock, "Warning: load attachment " + la->GetName() + " has no load points." );
+            }
+
+            for ( const FeaConnPoint &pt : pts )
+            {
+                ConnEnd ref = resolve( pt.m_StructID, pt.m_FixPtID, pt.m_SurfIndex );
+                FeaPart* part = StructureMgr.GetFeaPart( pt.m_FixPtID );
+                string ptname = ( part ? part->GetName() : pt.m_FixPtID ) + ( pt.m_SurfIndex > 0 ? "_" + std::to_string( pt.m_SurfIndex ) : "" );
+
+                if ( !ref.m_Valid )
+                {
+                    warn( iblock, "Warning: load attachment " + la->GetName() + " load point " + ptname + " has no gridpoint.  Skipped." );
+                    continue;
+                }
+                if ( conn_deps.count( ref.m_ID ) )
+                {
+                    warn( iblock, "Error: load attachment " + la->GetName() + " load point " + ptname + " (gridpoint " + std::to_string( ref.m_ID ) +
+                                  ") is already the dependent of a connection.  No RBE3 written for it." );
+                    continue;
+                }
+                if ( !attached.insert( ref.m_ID ).second )
+                {
+                    warn( iblock, "Warning: load attachment " + la->GetName() + " load point " + ptname + " (gridpoint " + std::to_string( ref.m_ID ) +
+                                  ") is already attached by an earlier rule, which wins." );
+                    continue;
+                }
+
+                double scale = ref.m_Mesh ? ref.m_Mesh->m_LenScale : 1.0;
+                if ( scale <= 0 )
+                {
+                    scale = 1.0;
+                }
+                double tol = la->m_Tol() * scale;
+
+                bool sphere = la->m_Region() == vsp::FEA_LOAD_SPHERE;
+                vec3d dir;
+                switch ( la->m_Region() )
+                {
+                case vsp::FEA_LOAD_SLAB_X:
+                    dir = vec3d( 1, 0, 0 );
+                    break;
+                case vsp::FEA_LOAD_SLAB_Y:
+                    dir = vec3d( 0, 1, 0 );
+                    break;
+                case vsp::FEA_LOAD_SLAB_Z:
+                    dir = vec3d( 0, 0, 1 );
+                    break;
+                case vsp::FEA_LOAD_SLAB_VECTOR:
+                    dir = vec3d( la->m_VecX(), la->m_VecY(), la->m_VecZ() );
+                    break;
+                case vsp::FEA_LOAD_SLAB_PARENT_U:
+                case vsp::FEA_LOAD_SLAB_PARENT_W:
+                    dir = ParentSurfDir( dynamic_cast < FeaFixPoint* > ( part ), pt.m_SurfIndex, ref.m_Pnt / scale, la->m_Region() == vsp::FEA_LOAD_SLAB_PARENT_U );
+                    break;
+                }
+                if ( !sphere )
+                {
+                    if ( dir.mag() <= 0 )
+                    {
+                        warn( iblock, "Warning: load attachment " + la->GetName() + " load point " + ptname + " has no slab direction.  Skipped." );
+                        continue;
+                    }
+                    dir.normalize();
+                }
+
+                vector < std::pair < double, int > > near;
+                for ( size_t i = 0; i < pool_ids.size(); i++ )
+                {
+                    if ( pool_ids[i] == ref.m_ID )
+                    {
+                        continue;
+                    }
+                    vec3d d = pool_pnts[i] - ref.m_Pnt;
+                    double off = sphere ? d.mag() : std::abs( dot( d, dir ) );
+                    if ( off <= tol )
+                    {
+                        near.emplace_back( d.mag(), (int)i );
+                    }
+                }
+                std::sort( near.begin(), near.end() );
+                if ( la->m_MaxNodes() > 0 && (int)near.size() > la->m_MaxNodes() )
+                {
+                    near.resize( la->m_MaxNodes() );
+                }
+
+                if ( near.size() < 3 )
+                {
+                    warn( iblock, "Warning: load attachment " + la->GetName() + " load point " + ptname + " finds " + std::to_string( near.size() ) +
+                                  " node(s), fewer than 3.  No RBE3 written for it.  Widen the region or check the properties." );
+                    continue;
+                }
+
+                // In ID order, as the deck reads best.
+                vector < int > pick;
+                for ( const auto &n : near )
+                {
+                    pick.push_back( n.second );
+                }
+                std::sort( pick.begin(), pick.end(), [&]( int a, int b ) { return pool_ids[a] < pool_ids[b]; } );
+
+                ConnElem e;
+                e.m_Type = ConnElem::RBE3;
+                e.m_EID = eid++;
+                e.m_Ref = ref.m_ID;
+                e.m_RefPnt = ref.m_Pnt;
+                e.m_DOF = "123";
+                for ( int i : pick )
+                {
+                    e.m_Nodes.push_back( pool_ids[i] );
+                    e.m_Pnts.push_back( pool_pnts[i] );
+                    node_use[ pool_ids[i] ]++;
+                }
+
+                bool line = Collinear( e.m_Pnts );
+                if ( la->m_RefC() == vsp::FEA_LOAD_REFC_123 )
+                {
+                    e.m_RefC = "123";
+                }
+                else if ( la->m_RefC() == vsp::FEA_LOAD_REFC_123456 || !line )
+                {
+                    e.m_RefC = "123456";
+                }
+                else
+                {
+                    // Nodes in a line can't turn the point about that line, so leave out the axis closest to it.
+                    vec3d l = LineDirection( e.m_Pnts );
+                    int skip = 0;
+                    for ( int k = 1; k < 3; k++ )
+                    {
+                        if ( std::abs( l[k] ) > std::abs( l[skip] ) )
+                        {
+                            skip = k;
+                        }
+                    }
+                    e.m_RefC = "123";
+                    for ( int k = 0; k < 3; k++ )
+                    {
+                        if ( k != skip )
+                        {
+                            e.m_RefC += (char)( '4' + k );
+                        }
+                    }
+                }
+
+                if ( line )
+                {
+                    warn( iblock, "Warning: load attachment " + la->GetName() + " load point " + ptname + " has its nodes in a line.  REFC " + e.m_RefC + "." );
+                }
+                else if ( OneSided( e.m_Pnts, ref.m_Pnt ) )
+                {
+                    warn( iblock, "Warning: load attachment " + la->GetName() + " load point " + ptname + " has all its nodes on one side of it." );
+                }
+
+                m_ConnPlan[ iblock ].m_Notes.push_back( ptname + ": " + std::to_string( e.m_Nodes.size() ) + " nodes" );
+                made.emplace_back( iblock, (int)m_ConnPlan[ iblock ].m_Elems.size() );
+                m_ConnPlan[ iblock ].m_Elems.push_back( e );
+            }
+        }
+
+        // Nodes shared by neighbouring points are fine; by many, the region is likely too wide for the point spacing.
+        for ( const auto &m : made )
+        {
+            const ConnElem &e = m_ConnPlan[ m.first ].m_Elems[ m.second ];
+            int most = 0;
+            for ( long long int n : e.m_Nodes )
+            {
+                most = std::max( most, node_use[ n ] );
+            }
+            if ( most > 2 )
+            {
+                warn( m.first, "Warning: load attachment RBE3 " + std::to_string( e.m_EID ) + " shares nodes with " + std::to_string( most - 1 ) +
+                               " other load points.  Its region may be too wide for the point spacing." );
+            }
+        }
+    }
+
     // A node can be the dependent of one rigid element only, and can't also be constrained.
     std::map < long long int, int > dependents;
     for ( size_t ib = 0; ib < m_ConnPlan.size(); ib++ )
@@ -5278,7 +5642,7 @@ void FeaMeshMgrSingleton::WriteConnectionPlanNASTRAN( FILE* bdf_fp )
 
     for ( const ConnBlock &block : m_ConnPlan )
     {
-        string out = "$ Connection " + block.m_Name + "\n";
+        string out = "$ " + block.m_Label + " " + block.m_Name + "\n";
         for ( const string &note : block.m_Notes )
         {
             out += "$   " + note + "\n";
@@ -5312,7 +5676,7 @@ void FeaMeshMgrSingleton::WriteConnectionPlanNASTRAN( FILE* bdf_fp )
             }
             else if ( e.m_Type == ConnElem::RBE3 )
             {
-                vector < string > f = { Pad8( e.m_EID ), "        ", Pad8( e.m_Ref ), Pad8( "123456" ), StringUtil::NasReal( 1.0 ), Pad8( e.m_DOF ) };
+                vector < string > f = { Pad8( e.m_EID ), "        ", Pad8( e.m_Ref ), Pad8( e.m_RefC ), StringUtil::NasReal( 1.0 ), Pad8( e.m_DOF ) };
                 for ( long long int n : e.m_Nodes )
                 {
                     f.push_back( Pad8( n ) );
@@ -5567,7 +5931,9 @@ void FeaMeshMgrSingleton::WriteConnectionPlanCalculix( FILE* fp, FeaAssembly* fe
 
     for ( const ConnBlock &block : m_ConnPlan )
     {
-        string out = "** CONNECTION " + block.m_Name + "\n";
+        string label = block.m_Label;
+        std::transform( label.begin(), label.end(), label.begin(), ::toupper );
+        string out = "** " + label + " " + block.m_Name + "\n";
 
         if ( block.m_Legacy )
         {
@@ -5643,8 +6009,9 @@ void FeaMeshMgrSingleton::WriteConnectionPlanCalculix( FILE* fp, FeaAssembly* fe
                     continue;
                 }
 
-                long long int rot = rotation_of( e.m_Ref, e.m_RefPnt );
-                if ( rot < 0 )
+                bool any_rot = e.m_RefC.find_first_of( "456" ) != string::npos;
+                long long int rot = any_rot ? rotation_of( e.m_Ref, e.m_RefPnt ) : -1;
+                if ( any_rot && rot < 0 )
                 {
                     notes.push_back( "CalculiX: RBE3 " + std::to_string( e.m_EID ) + " reference node " + std::to_string( e.m_Ref ) +
                                      " is a shell or beam node, whose rotations CalculiX equations can't reach.  Translations only." );
@@ -5655,6 +6022,10 @@ void FeaMeshMgrSingleton::WriteConnectionPlanCalculix( FILE* fp, FeaAssembly* fe
                     if ( k >= 3 && rot < 0 )
                     {
                         break;
+                    }
+                    if ( e.m_RefC.find( (char)( '1' + k ) ) == string::npos )
+                    {
+                        continue;
                     }
                     vector < CcxTerm > terms( 1, { k < 3 ? e.m_Ref : rot, k % 3 + 1, 1.0 } );
                     vector < double > coefs;

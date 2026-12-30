@@ -1179,6 +1179,45 @@ protected:
 
 };
 
+class FeaAssembly;
+
+// A load attachment rule: each of its load points is tied by one RBE3 to the nodes, on elements of its
+// properties, within a region around the point.  So a set of load points (one per AVL strip, say) reaches
+// the structure without a connection each.
+class FeaLoadAttach : public ParmContainer
+{
+public:
+
+    FeaLoadAttach();
+    virtual ~FeaLoadAttach()    {};
+
+    virtual xmlNodePtr EncodeXml( xmlNodePtr & node );
+    virtual xmlNodePtr DecodeXml( xmlNodePtr & node );
+
+    bool AddPoint( const string &fixptid, const string &structid, int surfindex );
+    bool DelPoint( int index );
+
+    // The load points: the listed ones, then every copy of each fixed point in the assembly whose name
+    // matches the filter, in order and once each.
+    vector < FeaConnPoint > GetLoadPts( FeaAssembly* assy ) const;
+
+    // Whether name matches a filter of * (any run) and ? (any one character), with the case ignored.
+    static bool NameMatches( const string &name, const string &filter );
+
+    IntParm m_Region;
+    Parm m_Tol;
+    Parm m_VecX;
+    Parm m_VecY;
+    Parm m_VecZ;
+    IntParm m_MaxNodes;
+    IntParm m_RefC;
+    BoolParm m_SkipFixPtNodes;
+
+    vector < FeaConnPoint > m_Points;
+    string m_NameFilter;
+    vector < string > m_PropertyIDVec;
+};
+
 class FeaAssembly : public ParmContainer
 {
 public:
@@ -1202,6 +1241,10 @@ public:
     // Number each connection's group by its place, as they are added and removed.
     void ReSuffixConnections();
 
+    virtual FeaLoadAttach* AddLoadAttach();
+    virtual bool DelLoadAttach( const string &id );
+    void ReSuffixLoadAttach();
+
     virtual void ResetExportFileNames();
 
 
@@ -1210,6 +1253,8 @@ public:
     vector < string > m_StructIDVec;
 
     vector < FeaConnection* > m_ConnectionVec;
+
+    vector < FeaLoadAttach* > m_LoadAttachVec;
 
 };
 

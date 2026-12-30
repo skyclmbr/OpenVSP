@@ -687,6 +687,30 @@ enum FEA_HARDPT_SIZE_MODE { FEA_HARDPT_RINGS,	/*!< The hardpoint covers this man
 /*!
 	\ingroup Enumerations
 */
+/*! Enum for the region around each load point from which a load attachment takes its nodes. */
+enum FEA_LOAD_REGION { FEA_LOAD_SLAB_X,	/*!< Nodes within the tolerance of the point along global X */
+                       FEA_LOAD_SLAB_Y,	/*!< Nodes within the tolerance of the point along global Y */
+                       FEA_LOAD_SLAB_Z,	/*!< Nodes within the tolerance of the point along global Z */
+                       FEA_LOAD_SLAB_VECTOR,	/*!< Nodes within the tolerance of the point along the attachment's vector */
+                       FEA_LOAD_SLAB_PARENT_U,	/*!< Nodes within the tolerance of the point along its parent surface's U direction there */
+                       FEA_LOAD_SLAB_PARENT_W,	/*!< Nodes within the tolerance of the point along its parent surface's W direction there */
+                       FEA_LOAD_SPHERE,	/*!< Nodes within the tolerance of the point in any direction */
+                       FEA_NUM_LOAD_REGIONS	/*!< Number of load attachment region types */
+};
+
+/*!
+	\ingroup Enumerations
+*/
+/*! Enum for the reference node DOF (REFC) of a load attachment's RBE3s. */
+enum FEA_LOAD_REFC { FEA_LOAD_REFC_AUTO,	/*!< 123456, or when the nodes are in a line, 123 and the rotations not about that line */
+                     FEA_LOAD_REFC_123,	/*!< Translations only */
+                     FEA_LOAD_REFC_123456,	/*!< Translations and rotations */
+                     FEA_NUM_LOAD_REFCS	/*!< Number of load attachment REFC modes */
+};
+
+/*!
+	\ingroup Enumerations
+*/
 /*! Enum used to indicate FEA beam element cross-section type. */
 enum FEA_CROSS_SECT_TYPE { FEA_XSEC_GENERAL = 0,	/*!< General XSec type */
                            FEA_XSEC_CIRC,	/*!< Circle XSec type */
